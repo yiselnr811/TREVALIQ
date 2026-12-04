@@ -11,6 +11,14 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32),
   ENCRYPTION_KEY: z.string().min(1),
   CORS_ORIGIN: z.string().default("http://localhost:3000")
+}).superRefine((data, ctx) => {
+  if (Buffer.from(data.ENCRYPTION_KEY, "base64").length !== 32) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["ENCRYPTION_KEY"],
+      message: "Debe ser una clave Base64 válida de 32 bytes."
+    });
+  }
 });
 
 const result = schema.safeParse(process.env);
