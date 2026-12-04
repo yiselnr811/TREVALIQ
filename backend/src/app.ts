@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import databasePlugin from "./plugins/database";
 import { registerSecurity } from "./plugins/security";
+import authRoutes from "./modules/auth/routes";
 
 export async function buildApp() {
   const app = Fastify({
@@ -20,6 +21,7 @@ export async function buildApp() {
 
   await registerSecurity(app);
   await app.register(databasePlugin);
+  await app.register(authRoutes);
 
   app.get("/health", async () => ({
     status: "ok",
