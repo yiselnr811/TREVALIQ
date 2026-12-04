@@ -2,6 +2,10 @@ import Fastify from "fastify";
 import databasePlugin from "./plugins/database";
 import { registerSecurity } from "./plugins/security";
 import authRoutes from "./modules/auth/routes";
+import userRoutes from "./modules/users/routes";
+import walletRoutes from "./modules/wallets/routes";
+import accountRoutes from "./modules/accounts/routes";
+import deviceRoutes from "./modules/devices/routes";
 
 export async function buildApp() {
   const app = Fastify({
@@ -22,6 +26,10 @@ export async function buildApp() {
   await registerSecurity(app);
   await app.register(databasePlugin);
   await app.register(authRoutes);
+  await app.register(deviceRoutes);
+  await app.register(accountRoutes);
+  await app.register(walletRoutes);
+  await app.register(userRoutes);
 
   app.get("/health", async () => ({
     status: "ok",
