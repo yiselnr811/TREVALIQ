@@ -36,6 +36,7 @@ jobs:
       PORT: 3000
       HOST: 0.0.0.0
       DATABASE_URL: postgresql://ci:ci@localhost:5432/trevaliq_test
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/trevaliq_test
       JWT_SECRET: trevaliq-ci-only-secret-not-for-production-2026
       ENCRYPTION_KEY: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
       CORS_ORIGIN: http://localhost:3000
