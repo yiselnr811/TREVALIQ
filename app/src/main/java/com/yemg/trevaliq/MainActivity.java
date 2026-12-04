@@ -34,12 +34,18 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
 
-        TextView brand = text("TREVALIQ", 30, accent, true);
-        root.addView(brand);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.trevaliq_logo);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        logo.setAdjustViewBounds(true);
 
-        TextView signature = text("BY YEMG  •  CONTROL INTELIGENTE", 11, muted, true);
-        signature.setPadding(0, dp(4), 0, dp(28));
-        root.addView(signature);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(125)
+        );
+        logoParams.bottomMargin = dp(22);
+        logo.setLayoutParams(logoParams);
+        root.addView(logo);
 
         root.addView(text("Tu mercado. Tu estrategia.", 25, white, true));
         root.addView(text("Tu control.", 25, white, true));
