@@ -6,7 +6,14 @@ export async function requireAuth(
 ) {
   try {
     await request.jwtVerify();
+  } catch {
+    return reply.code(401).send({
+      error: "UNAUTHORIZED",
+      message: "Autenticación requerida"
+    });
+  }
 
+  try {
     const user = await request.server.prisma.user.findFirst({
       where: {
         id: request.user.sub,
@@ -21,10 +28,12 @@ export async function requireAuth(
         message: "Usuario no disponible"
       });
     }
-  } catch {
-    return reply.code(401).send({
-      error: "UNAUTHORIZED",
-      message: "Autenticación requerida"
+  } catch (error) {
+    request.log.error({ err: error }, "Authentication database check failed");
+
+    return reply.code(503).send({
+      error: "SERVICE_UNAVAILABLE",
+      message: "Servicio temporalmente no disponible"
     });
   }
 }

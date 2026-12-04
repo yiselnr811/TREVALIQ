@@ -6,6 +6,8 @@ import userRoutes from "./modules/users/routes";
 import walletRoutes from "./modules/wallets/routes";
 import accountRoutes from "./modules/accounts/routes";
 import deviceRoutes from "./modules/devices/routes";
+import alertRoutes from "./modules/alerts/routes";
+import eventRoutes from "./modules/events/routes";
 
 export async function buildApp() {
   const app = Fastify({
@@ -30,6 +32,8 @@ export async function buildApp() {
   await app.register(accountRoutes);
   await app.register(walletRoutes);
   await app.register(userRoutes);
+  await app.register(alertRoutes);
+  await app.register(eventRoutes);
 
   app.get("/health", async () => ({
     status: "ok",
