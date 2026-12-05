@@ -35,6 +35,16 @@ export async function buildApp() {
   await app.register(alertRoutes);
   await app.register(eventRoutes);
 
+  app.get("/", async () => ({
+    service: "TREVALIQ API",
+    status: "online",
+    message: "API disponible",
+    endpoints: {
+      health: "/health",
+      database: "/health/database"
+    }
+  }));
+
   app.get("/health", async () => ({
     status: "ok",
     service: "TREVALIQ API",
