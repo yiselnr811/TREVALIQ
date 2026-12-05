@@ -39,6 +39,13 @@ export default async function deviceRoutes(app: FastifyInstance) {
         name: parsed.data.name,
         platform: parsed.data.platform,
         lastSeenAt: new Date()
+      },
+      select: {
+        id: true,
+        name: true,
+        platform: true,
+        lastSeenAt: true,
+        createdAt: true
       }
     });
 
