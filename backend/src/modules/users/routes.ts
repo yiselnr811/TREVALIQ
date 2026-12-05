@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../../security/require-auth";
@@ -45,10 +46,10 @@ export default async function userRoutes(app: FastifyInstance) {
       where: { userId: request.user.sub },
       create: {
         userId: request.user.sub,
-        settings: parsed.data
+        settings: parsed.data as Prisma.InputJsonValue
       },
       update: {
-        settings: parsed.data
+        settings: parsed.data as Prisma.InputJsonValue
       }
     });
 

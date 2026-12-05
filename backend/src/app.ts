@@ -64,19 +64,28 @@ export async function buildApp() {
     });
   });
 
-  app.setErrorHandler((error, request, reply) => {
+  app.setErrorHandler((error: unknown, request, reply) => {
     request.log.error({ err: error }, "Request failed");
 
     const statusCode =
-      error.statusCode && error.statusCode >= 400
+      typeof error === "object" &&
+      error !== null &&
+      "statusCode" in error &&
+      typeof error.statusCode === "number" &&
+      error.statusCode >= 400
         ? error.statusCode
         : 500;
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Error desconocido";
 
     return reply.code(statusCode).send({
       error: statusCode === 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR",
       message: statusCode === 500
         ? "Error interno del servidor"
-        : error.message
+        : message
     });
   });
 
