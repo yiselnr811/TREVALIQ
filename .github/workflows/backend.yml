@@ -6,12 +6,16 @@ on:
       - main
     paths:
       - "backend/**"
+      - "cex/**"
+      - "dex/**"
       - ".github/workflows/backend.yml"
   pull_request:
     branches:
       - main
     paths:
       - "backend/**"
+      - "cex/**"
+      - "dex/**"
       - ".github/workflows/backend.yml"
   workflow_dispatch:
 
@@ -63,4 +67,29 @@ jobs:
         run: npm run build
 
       - name: Run automated tests
+        run: npm test
+
+  validate-trading-modules:
+    name: Validate CEX and DEX
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [cex, dex]
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+
+      - name: Run module tests
         run: npm test
