@@ -1,0 +1,9 @@
+{
+  "name": "trevaliq-dex",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TREVALIQ by YEMG - Fase 4: supervisión de wallets y contratos (solo lectura)",
+  "engines": { "node": ">=22.18" },
+  "scripts": { "test": "node --test test/*.test.ts" }
+}
