@@ -1,3 +1,5 @@
+import dexRoutes from "./modules/dex/routes";
+import cexRoutes from "./modules/cex/routes";
 import Fastify from "fastify";
 import databasePlugin from "./plugins/database";
 import { registerSecurity } from "./plugins/security";
@@ -98,6 +100,10 @@ export async function buildApp() {
         : message
     });
   });
+
+  app.register(cexRoutes, { prefix: "/cex" });
+
+  app.register(dexRoutes, { prefix: "/dex" });
 
   return app;
 }

@@ -1,0 +1,60 @@
+export type ExchangeId = 'binance' | 'bybit' | 'okx' | 'kucoin';
+
+export interface Credentials {
+  apiKey: string;
+  apiSecret: string;
+  passphrase?: string; // OKX y KuCoin
+}
+
+export interface AdapterOptions {
+  sandbox?: boolean;
+}
+
+export interface PermissionReport {
+  canRead: boolean;
+  canTrade: boolean;
+  canWithdraw: boolean;
+  canTransfer: boolean;
+  /** true = el exchange confirmó los permisos; false = no se pueden consultar */
+  verified: boolean;
+  raw: string[];
+}
+
+export interface Capabilities {
+  balances: boolean;
+  prices: boolean;
+  positions: boolean;
+  orders: boolean;
+  permissionIntrospection: boolean;
+  sandbox: boolean;
+  passphraseRequired: boolean;
+}
+
+export interface Balance { asset: string; free: number; locked: number; total: number }
+export interface Ticker { symbol: string; price: number }
+export interface Position {
+  symbol: string; side: 'long' | 'short' | 'net'; size: number;
+  entryPrice: number; unrealizedPnl: number; leverage?: number;
+}
+export interface Order {
+  id: string; symbol: string; side: 'buy' | 'sell'; type: string; status: string;
+  price: number; qty: number; filledQty: number; time: number;
+}
+export interface HistoryQuery { symbol?: string; limit?: number }
+
+/** Interfaz común. Solo métodos de lectura: no existe ningún método de trading. */
+export interface ExchangeAdapter {
+  readonly id: ExchangeId;
+  readonly capabilities: Capabilities;
+  getPermissions(): Promise<PermissionReport>;
+  ping(): Promise<void>;
+  getBalances(): Promise<Balance[]>;
+  getPrices(symbols?: string[]): Promise<Ticker[]>;
+  getPositions(): Promise<Position[]>;
+  getOpenOrders(symbol?: string): Promise<Order[]>;
+  getOrderHistory(q?: HistoryQuery): Promise<Order[]>;
+}
+
+export type AdapterFactory = (
+  creds: Credentials, opts?: AdapterOptions, http?: import('./http.ts').HttpClient,
+) => ExchangeAdapter;

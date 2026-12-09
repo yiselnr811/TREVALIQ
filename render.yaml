@@ -8,6 +8,9 @@ services:
     startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /health
     envVars:
+      - key: CEX_MASTER_KEY
+        sync: false
+
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
