@@ -1,0 +1,81 @@
+import { createHmac } from 'node:crypto';
+import { CexError } from '../errors.ts';
+import { HttpClient, RateLimiter, num } from '../http.ts';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker } from '../types.ts';
+
+const RECV = '5000';
+export const bybitSign = (secret: string, ts: string, key: string, query: string) =>
+  createHmac('sha256', secret).update(ts + key + RECV + query).digest('hex');
+
+const mapOrder = (o: any): Order => ({
+  id: o.orderId, symbol: o.symbol, side: String(o.side).toLowerCase() as any, type: o.orderType,
+  status: o.orderStatus, price: num(o.price), qty: num(o.qty), filledQty: num(o.cumExecQty),
+  time: num(o.createdTime),
+});
+
+export const createBybit: AdapterFactory = (creds, opts = {}, http) => {
+  const base = opts.sandbox ? 'https://api-testnet.bybit.com' : 'https://api.bybit.com';
+  const client = http ?? new HttpClient({ exchange: 'bybit', baseUrl: base, limiter: new RateLimiter(10, 10) });
+
+  function check(j: any) {
+    const c = j?.retCode;
+    if (c === 0) return j.result;
+    if (c === 10003 || c === 10004) throw new CexError('AUTH', 'bybit', 'API Key o Secret inválidos');
+    if (c === 10005 || c === 10010) throw new CexError('PERMISSION', 'bybit', 'Permiso insuficiente o IP no autorizada');
+    if (c === 10006 || c === 10018) throw new CexError('RATE_LIMIT', 'bybit', 'Límite de frecuencia');
+    throw new CexError('EXCHANGE', 'bybit', `Error ${c}`);
+  }
+  async function signed(path: string, params: Record<string, string | number> = {}) {
+    const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+    const ts = String(Date.now());
+    const { json } = await client.get(`${path}${query ? '?' + query : ''}`, {
+      'X-BAPI-API-KEY': creds.apiKey, 'X-BAPI-TIMESTAMP': ts, 'X-BAPI-RECV-WINDOW': RECV,
+      'X-BAPI-SIGN': bybitSign(creds.apiSecret, ts, creds.apiKey, query),
+    });
+    return check(json);
+  }
+
+  const a: ExchangeAdapter = {
+    id: 'bybit',
+    capabilities: { balances: true, prices: true, positions: true, orders: true,
+      permissionIntrospection: true, sandbox: true, passphraseRequired: false },
+
+    async getPermissions(): Promise<PermissionReport> {
+      const r = await signed('/v5/user/query-api');
+      const perms: Record<string, string[]> = r.permissions ?? {};
+      const flat = Object.entries(perms).flatMap(([k, v]) => (v ?? []).map(x => `${k}:${x}`));
+      const readOnly = Number(r.readOnly) === 1;
+      return { canRead: true, canTrade: !readOnly,
+        canWithdraw: flat.some(x => /withdraw/i.test(x)),
+        canTransfer: flat.some(x => /transfer/i.test(x)), verified: true, raw: flat };
+    },
+    async ping() { await signed('/v5/user/query-api'); },
+    async getBalances(): Promise<Balance[]> {
+      const r = await signed('/v5/account/wallet-balance', { accountType: 'UNIFIED' });
+      return (r.list?.[0]?.coin ?? []).map((c: any) => {
+        const total = num(c.walletBalance), locked = num(c.locked);
+        return { asset: c.coin, free: Math.max(total - locked, 0), locked, total };
+      }).filter((b: Balance) => b.total > 0);
+    },
+    async getPrices(symbols?: string[]): Promise<Ticker[]> {
+      const { json } = await client.get('/v5/market/tickers?category=spot');
+      const all = check(json).list.map((t: any) => ({ symbol: t.symbol, price: num(t.lastPrice) }));
+      return symbols?.length ? all.filter((t: Ticker) => symbols.includes(t.symbol)) : all;
+    },
+    async getPositions(): Promise<Position[]> {
+      const r = await signed('/v5/position/list', { category: 'linear', settleCoin: 'USDT' });
+      return (r.list ?? []).filter((p: any) => num(p.size) > 0).map((p: any) => ({
+        symbol: p.symbol, side: p.side === 'Buy' ? 'long' : 'short', size: num(p.size),
+        entryPrice: num(p.avgPrice), unrealizedPnl: num(p.unrealisedPnl), leverage: num(p.leverage) }));
+    },
+    async getOpenOrders(symbol?: string) {
+      const r = await signed('/v5/order/realtime', { category: 'spot', ...(symbol ? { symbol } : {}) });
+      return (r.list ?? []).map(mapOrder);
+    },
+    async getOrderHistory(q = {}) {
+      const r = await signed('/v5/order/history', { category: 'spot', limit: q.limit ?? 50, ...(q.symbol ? { symbol: q.symbol } : {}) });
+      return (r.list ?? []).map(mapOrder);
+    },
+  };
+  return a;
+};

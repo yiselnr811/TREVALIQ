@@ -1,0 +1,77 @@
+import { createHmac } from 'node:crypto';
+import { CexError } from '../errors.ts';
+import { HttpClient, RateLimiter, num } from '../http.ts';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker } from '../types.ts';
+
+export const okxSign = (secret: string, ts: string, method: string, path: string, body = '') =>
+  createHmac('sha256', secret).update(ts + method + path + body).digest('base64');
+
+const mapOrder = (o: any): Order => ({
+  id: o.ordId, symbol: o.instId, side: o.side, type: o.ordType, status: o.state,
+  price: num(o.px), qty: num(o.sz), filledQty: num(o.accFillSz), time: num(o.cTime),
+});
+
+export const createOkx: AdapterFactory = (creds, opts = {}, http) => {
+  if (!creds.passphrase) throw new CexError('AUTH', 'okx', 'OKX requiere passphrase');
+  const client = http ?? new HttpClient({ exchange: 'okx', baseUrl: 'https://www.okx.com',
+    limiter: new RateLimiter(5, 5) });
+
+  function check(j: any) {
+    const c = String(j?.code);
+    if (c === '0') return j.data;
+    if (['50100', '50103', '50104', '50105', '50111', '50113'].includes(c))
+      throw new CexError('AUTH', 'okx', 'API Key, Secret o Passphrase inválidos');
+    if (['50110', '50114', '50120'].includes(c)) throw new CexError('PERMISSION', 'okx', 'IP no autorizada o permiso insuficiente');
+    if (c === '50011' || c === '50061') throw new CexError('RATE_LIMIT', 'okx', 'Límite de frecuencia');
+    throw new CexError('EXCHANGE', 'okx', `Error ${c}`);
+  }
+  async function signed(path: string, params: Record<string, string | number> = {}) {
+    const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+    const full = path + (q ? '?' + q : '');
+    const ts = new Date().toISOString();
+    const h: Record<string, string> = {
+      'OK-ACCESS-KEY': creds.apiKey, 'OK-ACCESS-SIGN': okxSign(creds.apiSecret, ts, 'GET', full),
+      'OK-ACCESS-TIMESTAMP': ts, 'OK-ACCESS-PASSPHRASE': creds.passphrase!,
+    };
+    if (opts.sandbox) h['x-simulated-trading'] = '1'; // modo demo de OKX
+    return check((await client.get(full, h)).json);
+  }
+
+  const a: ExchangeAdapter = {
+    id: 'okx',
+    capabilities: { balances: true, prices: true, positions: true, orders: true,
+      permissionIntrospection: true, sandbox: true, passphraseRequired: true },
+
+    async getPermissions(): Promise<PermissionReport> {
+      const d = await signed('/api/v5/account/config');
+      const raw = String(d?.[0]?.perm ?? '').split(',').map((s: string) => s.trim()).filter(Boolean);
+      return { canRead: raw.length > 0, canTrade: raw.includes('trade'),
+        canWithdraw: raw.includes('withdraw'), canTransfer: raw.includes('withdraw'), verified: true, raw };
+    },
+    async ping() { await signed('/api/v5/account/config'); },
+    async getBalances(): Promise<Balance[]> {
+      const d = await signed('/api/v5/account/balance');
+      return (d?.[0]?.details ?? []).map((c: any) => ({ asset: c.ccy, free: num(c.availBal),
+        locked: num(c.frozenBal), total: num(c.eq) })).filter((b: Balance) => b.total > 0);
+    },
+    async getPrices(symbols?: string[]): Promise<Ticker[]> {
+      const { json } = await client.get('/api/v5/market/tickers?instType=SPOT');
+      const all = check(json).map((t: any) => ({ symbol: t.instId, price: num(t.last) }));
+      return symbols?.length ? all.filter((t: Ticker) => symbols.includes(t.symbol)) : all;
+    },
+    async getPositions(): Promise<Position[]> {
+      const d = await signed('/api/v5/account/positions');
+      return d.filter((p: any) => num(p.pos) !== 0).map((p: any) => ({
+        symbol: p.instId, side: p.posSide === 'long' ? 'long' : p.posSide === 'short' ? 'short' : 'net',
+        size: Math.abs(num(p.pos)), entryPrice: num(p.avgPx), unrealizedPnl: num(p.upl), leverage: num(p.lever) }));
+    },
+    async getOpenOrders(symbol?: string) {
+      return (await signed('/api/v5/trade/orders-pending', symbol ? { instId: symbol } : {})).map(mapOrder);
+    },
+    async getOrderHistory(q = {}) {
+      return (await signed('/api/v5/trade/orders-history',
+        { instType: 'SPOT', limit: q.limit ?? 50, ...(q.symbol ? { instId: q.symbol } : {}) })).map(mapOrder);
+    },
+  };
+  return a;
+};
