@@ -46,7 +46,7 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     id: 'mexc',
     capabilities: {
       balances: true, prices: true, positions: false, orders: true,
-      permissionIntrospection: true, sandbox: false, passphraseRequired: false,
+      permissionIntrospection: false, sandbox: false, passphraseRequired: false,
     },
     async getPermissions(): Promise<PermissionReport> {
       const r = await signed('/api/v3/account');
@@ -56,7 +56,7 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
         canTrade: !!r.canTrade,
         canWithdraw: !!r.canWithdraw,
         canTransfer: raw.some((p: string) => /transfer|withdraw/i.test(p)),
-        verified: true,
+        verified: false, // MEXC no expone aquí una verificación completa del permiso de transferencias
         raw,
       };
     },
