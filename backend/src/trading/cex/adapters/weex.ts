@@ -60,9 +60,9 @@ export const createWeex: AdapterFactory = (creds, _opts = {}, http) => {
         ? spotAccount.permissions.map(String) : [];
       return {
         canRead: true,
-        canTrade: !!(spotAccount?.canTrade || futuresConfig?.canTrade),
-        canWithdraw: !!(spotAccount?.canWithdraw || futuresConfig?.canWithdraw),
-        canTransfer: raw.some(p => /transfer/i.test(p)),
+        canTrade: raw.some(p => /TRADING/i.test(p)),
+        canWithdraw: raw.some(p => /WITHDRAW/i.test(p)),
+        canTransfer: raw.some(p => /TRANSFER/i.test(p)),
         verified: false, // WEEX no confirma en estas respuestas todos los permisos de transferencia
         raw,
       };
