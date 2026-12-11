@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private LinearLayout root, content;
     private String token = "";
-    private EditText emailField, passwordField, nameField, cexKeyField, cexSecretField, cexPassField, dexAddressField, dexLabelField;
+    private EditText emailField, passwordField, nameField, cexKeyField, cexSecretField, cexPassField, dexAddressField, dexLabelField, dexTokensField, dexContractsField;\n    private int cexResultsStart = -1, dexResultsStart = -1;
     private Spinner exchangeSpinner, chainSpinner, networkSpinner;
     private CheckBox readOnlyCheck;
     private boolean registerMode = false;
@@ -139,7 +139,7 @@ public class MainActivity extends Activity {
                     button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances"));
                     button("PRECIOS",()->fetchCex(id,"prices"));
                     button("POSICIONES",()->fetchCex(id,"positions"));
-                    button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders"));
+                    button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders"));\n                    button("HISTORIAL",()->fetchCex(id,"history"));\n                    button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
                 }
             }
         });
@@ -162,8 +162,8 @@ public class MainActivity extends Activity {
             String address=dexAddressField.getText().toString().trim();
             if(address.isEmpty()){toast("Introduce una dirección pública.");return;}
             JSONObject body=new JSONObject();
-            try{body.put("chain",chainSpinner.getSelectedItem().toString());body.put("network",networkSpinner.getSelectedItem().toString());body.put("address",address);body.put("label",dexLabelField.getText().toString().trim());body.put("tokens",new JSONArray());body.put("contracts",new JSONArray());}catch(Exception ignored){}
-            buttonBusy("/dex/watches",body,true,obj->{dexAddressField.setText("");dexLabelField.setText("");toast("Dirección añadida.");loadDex();});
+            try{body.put("chain",chainSpinner.getSelectedItem().toString());body.put("network",networkSpinner.getSelectedItem().toString());body.put("address",address);body.put("label",dexLabelField.getText().toString().trim());JSONArray tokenRefs=new JSONArray(); for(String tokenAddress:dexTokensField.getText().toString().split(",")){String v=tokenAddress.trim();if(!v.isEmpty()){JSONObject t=new JSONObject();t.put("address",v);tokenRefs.put(t);}} JSONArray contracts=new JSONArray(); for(String contractAddress:dexContractsField.getText().toString().split(",")){String v=contractAddress.trim();if(!v.isEmpty())contracts.put(v);} body.put("tokens",tokenRefs);body.put("contracts",contracts);}catch(Exception ignored){}
+            buttonBusy("/dex/watches",body,true,obj->{dexAddressField.setText("");dexLabelField.setText("");dexTokensField.setText("");dexContractsField.setText("");toast("Dirección añadida.");loadDex();});
         });
         button("ACTUALIZAR DIRECCIONES",this::loadDex);
         loadDex();
@@ -180,7 +180,7 @@ public class MainActivity extends Activity {
                 String id=w.optString("id","");
                 card(w.optString("label",w.optString("chain","Wallet"))+" · "+w.optString("network",""),
                     w.optString("address","")+"\nEstado: "+w.optString("status",""));
-                if(!id.isEmpty())button("CONSULTAR AHORA · "+w.optString("chain",""),()->apiAsync("POST","/dex/watches/"+id+"/poll",new JSONObject(),res->renderJson("Resultado DEX",res)));
+                if(!id.isEmpty()){button("CONSULTAR AHORA · "+w.optString("chain",""),()->apiAsync("POST","/dex/watches/"+id+"/poll",new JSONObject(),res->renderJson("Resultado DEX",res)));button("ELIMINAR SEGUIMIENTO",()->new android.app.AlertDialog.Builder(this).setTitle("Eliminar seguimiento").setMessage("Se dejará de consultar esta dirección pública.").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,wg)->apiAsync("DELETE","/dex/watches/"+id,null,res->{toast("Seguimiento eliminado.");loadDex();})).show());}
             }
         });
     }
