@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
         content.addView(text("Conecta tu cuenta TREVALIQ para gestionar conexiones CEX y seguimiento DEX.",14,muted,false));
         nameField = field("Nombre (solo para registro)");
         emailField = field("Correo electrónico");
-        passwordField = field("Contraseña (mínimo 12 caracteres)");
+        passwordField = field("Contraseña (mínimo 12 caracteres)"); passwordField.setInputType(129);
         if (registerMode) content.addView(nameField);
         content.addView(emailField); content.addView(passwordField);
         button(registerMode ? "CREAR CUENTA" : "INICIAR SESIÓN", () -> {
@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
         content.addView(text("Usa una API key con lectura únicamente. Desactiva trading, retiros y transferencias en el exchange.",13,muted,false));
         exchangeSpinner=spinner(new String[]{"binance","bybit","kucoin","okx"});
         content.addView(exchangeSpinner);
-        cexKeyField=field("API Key"); cexSecretField=field("API Secret"); cexPassField=field("Passphrase (solo si el exchange la exige)");
+        cexKeyField=field("API Key"); cexSecretField=field("API Secret"); cexSecretField.setInputType(129); cexPassField=field("Passphrase (solo si el exchange la exige)"); cexPassField.setInputType(129);
         content.addView(cexKeyField); content.addView(cexSecretField); content.addView(cexPassField);
         readOnlyCheck=new CheckBox(this); readOnlyCheck.setText("Confirmo que la clave es SOLO LECTURA y no permite operar, retirar ni transferir.");
         readOnlyCheck.setTextColor(white); content.addView(readOnlyCheck);
@@ -203,7 +203,10 @@ public class MainActivity extends Activity {
         int code=c.getResponseCode();InputStream is=code>=200&&code<300?c.getInputStream():c.getErrorStream();
         StringBuilder out=new StringBuilder();if(is!=null)try(BufferedReader br=new BufferedReader(new InputStreamReader(is,StandardCharsets.UTF_8))){String line;while((line=br.readLine())!=null)out.append(line);}
         c.disconnect();
-        JSONObject result=out.length()==0?new JSONObject():new JSONObject(out.toString());
+        JSONObject result;
+        if(out.length()==0) result=new JSONObject();
+        else if(out.charAt(0)=='[') { result=new JSONObject(); result.put("data",new JSONArray(out.toString())); }
+        else result=new JSONObject(out.toString());
         if(code==401 && auth){runOnUiThread(()->{token="";getSharedPreferences(PREFS,MODE_PRIVATE).edit().clear().apply();authPage();});}
         if(code<200||code>=300)throw new IOException(result.optString("message",result.optString("error", "HTTP "+code))+" (HTTP "+code+")");
         return result;
