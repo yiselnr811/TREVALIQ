@@ -25,7 +25,8 @@ public class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private LinearLayout root, content;
     private String token = "";
-    private EditText emailField, passwordField, nameField, cexKeyField, cexSecretField, cexPassField, dexAddressField, dexLabelField, dexTokensField, dexContractsField;\n    private int cexResultsStart = -1, dexResultsStart = -1;
+    private EditText emailField, passwordField, nameField, cexKeyField, cexSecretField, cexPassField, dexAddressField, dexLabelField, dexTokensField, dexContractsField;
+    private int cexResultsStart = -1, dexResultsStart = -1;
     private Spinner exchangeSpinner, chainSpinner, networkSpinner;
     private CheckBox readOnlyCheck;
     private boolean registerMode = false;
@@ -121,10 +122,12 @@ public class MainActivity extends Activity {
             buttonBusy("/cex/connections",body,true,obj->{toast("Exchange conectado.");loadCex();});
         });
         button("ACTUALIZAR CONEXIONES",this::loadCex);
+        cexResultsStart=content.getChildCount();
         loadCex();
     }
 
     private void loadCex() {
+        if(cexResultsStart>=0 && content.getChildCount()>cexResultsStart) content.removeViews(cexResultsStart,content.getChildCount()-cexResultsStart);
         apiAsync("GET","/cex/connections",null,obj->{
             content.addView(text("Conexiones registradas",18,accent,true));
             JSONArray arr=obj.optJSONArray("data"); if(arr==null && obj.has("connections"))arr=obj.optJSONArray("connections");
@@ -139,7 +142,8 @@ public class MainActivity extends Activity {
                     button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances"));
                     button("PRECIOS",()->fetchCex(id,"prices"));
                     button("POSICIONES",()->fetchCex(id,"positions"));
-                    button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders"));\n                    button("HISTORIAL",()->fetchCex(id,"history"));\n                    button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
+                    button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders"));
+                    button("HISTORIAL",()->fetchCex(id,"history"));\n                    button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
                 }
             }
         });
@@ -157,7 +161,9 @@ public class MainActivity extends Activity {
         content.addView(text("Red",13,muted,true));content.addView(chainSpinner);
         content.addView(text("Entorno",13,muted,true));content.addView(networkSpinner);
         dexAddressField=field("Dirección pública de wallet"); dexLabelField=field("Etiqueta opcional");
-        content.addView(dexAddressField);content.addView(dexLabelField);
+        dexTokensField=field("Contratos de tokens ERC-20 separados por coma (opcional)");
+        dexContractsField=field("Contratos para vigilar actividad separados por coma (opcional)");
+        content.addView(dexAddressField);content.addView(dexLabelField);content.addView(dexTokensField);content.addView(dexContractsField);
         button("AÑADIR DIRECCIÓN PÚBLICA",()->{
             String address=dexAddressField.getText().toString().trim();
             if(address.isEmpty()){toast("Introduce una dirección pública.");return;}
@@ -166,10 +172,12 @@ public class MainActivity extends Activity {
             buttonBusy("/dex/watches",body,true,obj->{dexAddressField.setText("");dexLabelField.setText("");dexTokensField.setText("");dexContractsField.setText("");toast("Dirección añadida.");loadDex();});
         });
         button("ACTUALIZAR DIRECCIONES",this::loadDex);
+        dexResultsStart=content.getChildCount();
         loadDex();
     }
 
     private void loadDex() {
+        if(dexResultsStart>=0 && content.getChildCount()>dexResultsStart) content.removeViews(dexResultsStart,content.getChildCount()-dexResultsStart);
         apiAsync("GET","/dex/watches",null,obj->{
             content.addView(text("Direcciones vigiladas",18,accent,true));
             JSONArray arr=obj.optJSONArray("data"); if(arr==null)arr=obj.optJSONArray("watches");
