@@ -49,7 +49,7 @@ export const createWeex: AdapterFactory = (creds, _opts = {}, http) => {
     id: 'weex',
     capabilities: {
       balances: true, prices: true, positions: true, orders: false,
-      permissionIntrospection: true, sandbox: false, passphraseRequired: true,
+      permissionIntrospection: false, sandbox: false, passphraseRequired: true,
     },
     async getPermissions(): Promise<PermissionReport> {
       const [spotAccount, futuresConfig] = await Promise.all([
@@ -63,7 +63,7 @@ export const createWeex: AdapterFactory = (creds, _opts = {}, http) => {
         canTrade: !!(spotAccount?.canTrade || futuresConfig?.canTrade),
         canWithdraw: !!(spotAccount?.canWithdraw || futuresConfig?.canWithdraw),
         canTransfer: raw.some(p => /transfer/i.test(p)),
-        verified: true,
+        verified: false, // WEEX no confirma en estas respuestas todos los permisos de transferencia
         raw,
       };
     },
