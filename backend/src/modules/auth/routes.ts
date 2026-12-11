@@ -83,7 +83,7 @@ export default async function authRoutes(app: FastifyInstance) {
     if (!parsed.success) {
       return reply.code(400).send({
         error: "VALIDATION_ERROR",
-        message: "Datos de registro inválidos",
+        message: parsed.error.issues.map(issue => { const field = issue.path.join("."); if (field === "password") return "La contraseña debe tener entre 12 y 128 caracteres."; if (field === "name") return "El nombre debe tener entre 2 y 80 caracteres."; if (field === "email") return "Introduce un correo electrónico válido."; return "Revisa los datos de registro."; }).join(" "),
         details: parsed.error.flatten().fieldErrors
       });
     }
