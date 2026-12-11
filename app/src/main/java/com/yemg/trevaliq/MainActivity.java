@@ -91,8 +91,8 @@ public class MainActivity extends Activity {
     private void dashboard() {
         content.addView(text("Centro de operaciones",24,white,true));
         content.addView(text("Backend: " + API,12,muted,false));
-        card("CEX","Conecta Binance, Bybit, KuCoin u OKX con claves de solo lectura.","CEX");
-        card("DEX","Supervisa direcciones públicas en Ethereum, BSC, Arbitrum, Base y Solana.","DEX");
+        card("CEX","Conecta Binance, Bybit, KuCoin, OKX, MEXC y WEEX con claves de solo lectura.","CEX");
+        card("DEX","Supervisa wallets EVM, Solana y mercados/posiciones de Hyperliquid.","DEX");
         card("Seguridad","TREVALIQ no envía órdenes, no retira fondos y nunca solicita frases semilla.");
         button("COMPROBAR API Y BASE DE DATOS",()->{
             io.execute(()->{
@@ -106,9 +106,9 @@ public class MainActivity extends Activity {
     private void cexPage() {
         content.addView(text("Exchanges centralizados",23,white,true));
         content.addView(text("Usa una API key con lectura únicamente. Desactiva trading, retiros y transferencias en el exchange.",13,muted,false));
-        exchangeSpinner=spinner(new String[]{"binance","bybit","kucoin","okx"});
+        exchangeSpinner=spinner(new String[]{"binance","bybit","kucoin","okx","mexc","weex"});
         content.addView(exchangeSpinner);
-        cexKeyField=field("API Key"); cexSecretField=field("API Secret"); cexSecretField.setInputType(129); cexPassField=field("Passphrase (solo si el exchange la exige)"); cexPassField.setInputType(129);
+        cexKeyField=field("API Key"); cexSecretField=field("API Secret"); cexSecretField.setInputType(129); cexPassField=field("Passphrase (WEEX obligatoria; OKX/KuCoin si aplica)"); cexPassField.setInputType(129);
         content.addView(cexKeyField); content.addView(cexSecretField); content.addView(cexPassField);
         readOnlyCheck=new CheckBox(this); readOnlyCheck.setText("Confirmo que la clave es SOLO LECTURA y no permite operar, retirar ni transferir.");
         readOnlyCheck.setTextColor(white); content.addView(readOnlyCheck);
@@ -139,18 +139,29 @@ public class MainActivity extends Activity {
                 card(c.optString("exchange","Exchange").toUpperCase()+" · "+c.optString("status",""),
                     "Permisos: "+c.optJSONObject("permissions")+"\nID: "+id);
                 if(!id.isEmpty()){
-                    button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances"));
-                    button("PRECIOS",()->fetchCex(id,"prices"));
-                    button("POSICIONES",()->fetchCex(id,"positions"));
-                    button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders"));
-                    button("HISTORIAL",()->fetchCex(id,"history"));
+                    button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances",c.optString("exchange","")));
+                    button("PRECIOS",()->fetchCex(id,"prices",c.optString("exchange","")));
+                    button("POSICIONES",()->fetchCex(id,"positions",c.optString("exchange","")));
+                    button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders",c.optString("exchange","")));
+                    button("HISTORIAL",()->fetchCex(id,"history",c.optString("exchange","")));
                     button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
                 }
             }
         });
     }
 
-    private void fetchCex(String id,String method) {
+    private void fetchCex(String id,String method,String exchange) {
+        if("mexc".equalsIgnoreCase(exchange) && ("orders".equals(method)||"history".equals(method))) {
+            EditText symbolField=field("Símbolo obligatorio, por ejemplo BTCUSDT");
+            new android.app.AlertDialog.Builder(this).setTitle("Par de MEXC").setView(symbolField)
+                .setNegativeButton("Cancelar",null).setPositiveButton("Consultar",(d,w)->{
+                    String symbol=symbolField.getText().toString().trim().toUpperCase();
+                    if(!symbol.matches("[A-Z0-9_]{3,30}")){toast("Símbolo no válido.");return;}
+                    apiAsync("GET","/cex/connections/"+id+"/"+method+"?symbol="+symbol,null,
+                        obj->renderJson("Resultado MEXC · "+method,obj));
+                }).show();
+            return;
+        }
         apiAsync("GET","/cex/connections/"+id+"/"+method,null,obj->renderJson("Resultado CEX · "+method,obj));
     }
 
@@ -173,6 +184,25 @@ public class MainActivity extends Activity {
             buttonBusy("/dex/watches",body,true,obj->{dexAddressField.setText("");dexLabelField.setText("");dexTokensField.setText("");dexContractsField.setText("");toast("Dirección añadida.");loadDex();});
         });
         button("ACTUALIZAR DIRECCIONES",this::loadDex);
+
+        content.addView(text("Hyperliquid · mercados perpetuos",18,accent,true));
+        content.addView(text("Consulta pública de mercados y consulta de cuenta mediante dirección pública. No se requiere clave privada.",13,muted,false));
+        EditText hyperliquidAddress=field("Dirección pública EVM de Hyperliquid (0x...)");
+        content.addView(hyperliquidAddress);
+        button("VER MERCADOS HYPERLIQUID",()->apiAsync("GET","/dex/hyperliquid/markets",null,
+            obj->renderJson("Mercados Hyperliquid",obj)));
+        button("CONSULTAR CUENTA Y POSICIONES",()->{
+            String address=hyperliquidAddress.getText().toString().trim();
+            if(!address.matches("0x[0-9a-fA-F]{40}")){toast("Introduce una dirección pública EVM válida.");return;}
+            apiAsync("GET","/dex/hyperliquid/account/"+address,null,
+                obj->renderJson("Cuenta Hyperliquid",obj));
+        });
+        button("CONSULTAR FILLS / HISTORIAL",()->{
+            String address=hyperliquidAddress.getText().toString().trim();
+            if(!address.matches("0x[0-9a-fA-F]{40}")){toast("Introduce una dirección pública EVM válida.");return;}
+            apiAsync("GET","/dex/hyperliquid/fills/"+address,null,
+                obj->renderJson("Historial Hyperliquid",obj));
+        });
         dexResultsStart=content.getChildCount();
         loadDex();
     }

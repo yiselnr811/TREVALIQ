@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/mexc-hyperliquid-readonly
     paths:
       - "backend/**"
       - "cex/**"
