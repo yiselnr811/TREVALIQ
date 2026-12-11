@@ -34,7 +34,7 @@ export interface Balance { asset: string; free: number; locked: number; total: n
 export interface Ticker { symbol: string; price: number }
 export interface Position {
   symbol: string; side: 'long' | 'short' | 'net'; size: number;
-  entryPrice: number; unrealizedPnl: number; leverage?: number;
+  entryPrice: number; unrealizedPnl?: number; leverage?: number;
 }
 export interface Order {
   id: string; symbol: string; side: 'buy' | 'sell'; type: string; status: string;
