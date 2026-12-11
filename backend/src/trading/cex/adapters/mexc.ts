@@ -53,9 +53,9 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
       const raw: string[] = Array.isArray(r.permissions) ? r.permissions.map(String) : [];
       return {
         canRead: true,
-        canTrade: !!r.canTrade,
-        canWithdraw: !!r.canWithdraw,
-        canTransfer: raw.some((p: string) => /transfer|withdraw/i.test(p)),
+        // canTrade/canWithdraw del endpoint son flags de la cuenta, no permisos granulares de la API key.\n        canTrade: false,
+        canWithdraw: false,
+        canTransfer: false,
         verified: false, // MEXC no expone aquí una verificación completa del permiso de transferencias
         raw,
       };
@@ -75,7 +75,7 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     },
     async getPositions(): Promise<Position[]> { return []; },
     async getOpenOrders(symbol?: string): Promise<Order[]> {
-      const r = await signed('/api/v3/openOrders', symbol ? { symbol } : {});
+      if (!symbol) throw new CexError('UNSUPPORTED', 'mexc', 'MEXC requiere symbol para consultar órdenes abiertas');\n      const r = await signed('/api/v3/openOrders', { symbol });
       return (r as any[]).map(mapOrder);
     },
     async getOrderHistory(q = {}): Promise<Order[]> {
