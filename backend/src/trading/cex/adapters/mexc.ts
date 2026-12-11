@@ -19,8 +19,6 @@ const mapFuturePosition = (p: any): Position => ({
   side: Number(p.positionType) === 1 ? 'long' : 'short',
   size: num(p.holdVol),
   entryPrice: num(p.holdAvgPrice),
-  // MEXC's current-position response does not provide unrealized PnL in this endpoint.
-  unrealizedPnl: 0,
   leverage: num(p.leverage),
 });
 
