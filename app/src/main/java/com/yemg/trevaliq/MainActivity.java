@@ -213,7 +213,7 @@ public class MainActivity extends Activity {
     }
 
     private void showError(Exception e) { runOnUiThread(()->toast(e.getMessage()==null?"Error de conexión":e.getMessage())); }
-    private void renderJson(String title,JSONObject obj) { content.addView(text(title,16,accent,true));content.addView(text(obj.toString(2),12,white,false)); }
+    private void renderJson(String title,JSONObject obj) { content.addView(text(title,16,accent,true));content.addView(text(obj.toString(),12,white,false)); }
     private void card(String title,String description) {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(15),dp(13),dp(15),dp(13));box.setBackgroundColor(panel);
         box.addView(text(title,16,white,true));TextView d=text(description,12,muted,false);d.setPadding(0,dp(6),0,0);box.addView(d);
