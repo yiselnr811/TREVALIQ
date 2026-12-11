@@ -143,7 +143,8 @@ public class MainActivity extends Activity {
                     button("PRECIOS",()->fetchCex(id,"prices"));
                     button("POSICIONES",()->fetchCex(id,"positions"));
                     button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders"));
-                    button("HISTORIAL",()->fetchCex(id,"history"));\n                    button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
+                    button("HISTORIAL",()->fetchCex(id,"history"));
+                    button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
                 }
             }
         });
