@@ -2,7 +2,7 @@ name: TREVALIQ Android Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/mexc-hyperliquid-readonly]
   pull_request:
     branches: [main]
   workflow_dispatch:
