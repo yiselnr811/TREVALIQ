@@ -1,9 +1,9 @@
-export type ExchangeId = 'binance' | 'bybit' | 'okx' | 'kucoin';
+export type ExchangeId = 'binance' | 'bybit' | 'okx' | 'kucoin' | 'mexc' | 'weex';
 
 export interface Credentials {
   apiKey: string;
   apiSecret: string;
-  passphrase?: string; // OKX y KuCoin
+  passphrase?: string; // OKX, KuCoin y WEEX
 }
 
 export interface AdapterOptions {
@@ -15,7 +15,7 @@ export interface PermissionReport {
   canTrade: boolean;
   canWithdraw: boolean;
   canTransfer: boolean;
-  /** true = el exchange confirmó los permisos; false = no se pueden consultar */
+  /** true solo si el exchange permite verificar todos los permisos relevantes. */
   verified: boolean;
   raw: string[];
 }
