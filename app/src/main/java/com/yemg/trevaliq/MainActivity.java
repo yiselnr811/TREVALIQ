@@ -62,7 +62,10 @@ public class MainActivity extends Activity {
         button(registerMode ? "CREAR CUENTA" : "INICIAR SESIÓN", () -> {
             String email=emailField.getText().toString().trim(), pass=passwordField.getText().toString();
             if (email.isEmpty() || pass.isEmpty() || (registerMode && nameField.getText().toString().trim().length()<2)) {
-                toast("Completa los campos requeridos."); return;
+                toast("Completa el correo, la contraseña y un nombre de al menos 2 caracteres."); return;
+            }
+            if (registerMode && pass.length() < 12) {
+                toast("La contraseña debe tener al menos 12 caracteres para crear la cuenta."); return;
             }
             JSONObject body=new JSONObject();
             try { body.put("email",email); body.put("password",pass); if(registerMode) body.put("name",nameField.getText().toString().trim()); } catch(Exception ignored){}
