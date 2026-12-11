@@ -139,9 +139,9 @@ public class MainActivity extends Activity {
                 card(c.optString("exchange","Exchange").toUpperCase()+" · "+c.optString("status",""),
                     "Permisos: "+c.optJSONObject("permissions")+"\nID: "+id);
                 if(!id.isEmpty()){
-                    button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances"));
-                    button("PRECIOS",()->fetchCex(id,"prices"));
-                    button("POSICIONES",()->fetchCex(id,"positions"));
+                    button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances",c.optString("exchange","")));
+                    button("PRECIOS",()->fetchCex(id,"prices",c.optString("exchange","")));
+                    button("POSICIONES",()->fetchCex(id,"positions",c.optString("exchange","")));
                     button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders",c.optString("exchange","")));
                     button("HISTORIAL",()->fetchCex(id,"history",c.optString("exchange","")));
                     button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
