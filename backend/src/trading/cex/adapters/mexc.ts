@@ -5,6 +5,8 @@ import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport,
 
 export const mexcSign = (secret: string, query: string) =>
   createHmac('sha256', secret).update(query).digest('hex');
+export const mexcContractSign = (secret: string, apiKey: string, timestamp: string, params: string) =>
+  createHmac('sha256', secret).update(apiKey + timestamp + params).digest('hex');
 
 const mapOrder = (o: any): Order => ({
   id: String(o.orderId), symbol: String(o.symbol), side: String(o.side).toLowerCase() as any,
@@ -12,10 +14,23 @@ const mapOrder = (o: any): Order => ({
   filledQty: num(o.executedQty), time: num(o.time ?? o.updateTime),
 });
 
-/** MEXC Spot adapter. Solo usa GET; no implementa órdenes, retiros ni transferencias. */
+const mapFuturePosition = (p: any): Position => ({
+  symbol: String(p.symbol),
+  side: Number(p.positionType) === 1 ? 'long' : 'short',
+  size: num(p.holdVol),
+  entryPrice: num(p.holdAvgPrice),
+  // MEXC's current-position response does not provide unrealized PnL in this endpoint.
+  unrealizedPnl: 0,
+  leverage: num(p.leverage),
+});
+
+/** MEXC Spot + USDT Futures adapter. Todas las llamadas privadas son GET de lectura. */
 export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
-  const client = http ?? new HttpClient({
+  const spot = http ?? new HttpClient({
     exchange: 'mexc', baseUrl: 'https://api.mexc.com', limiter: new RateLimiter(5, 5),
+  });
+  const futures = new HttpClient({
+    exchange: 'mexc', baseUrl: 'https://contract.mexc.com', limiter: new RateLimiter(5, 5),
   });
 
   function check(j: any): any {
@@ -29,60 +44,94 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     return j;
   }
 
-  async function signed(path: string, params: Record<string, string | number> = {}) {
+  async function signedSpot(path: string, params: Record<string, string | number> = {}) {
     const query = new URLSearchParams(Object.entries({
       ...params, recvWindow: 5000, timestamp: Date.now(),
     }).map(([k, v]) => [k, String(v)])).toString();
-    const { json } = await client.get(`${path}?${query}&signature=${mexcSign(creds.apiSecret, query)}`,
+    const { json } = await spot.get(`${path}?${query}&signature=${mexcSign(creds.apiSecret, query)}`,
       { 'X-MEXC-APIKEY': creds.apiKey });
     return check(json);
   }
-  async function pub(path: string) {
-    const { json } = await client.get(path);
+  async function signedFutures(path: string, params: Record<string, string | number> = {}) {
+    const sorted = Object.entries(params).sort(([a], [b]) => a.localeCompare(b));
+    const query = new URLSearchParams(sorted.map(([k, v]) => [k, String(v)])).toString();
+    const timestamp = String(Date.now());
+    const signature = mexcContractSign(creds.apiSecret, creds.apiKey, timestamp, query);
+    const { json } = await futures.get(`${path}${query ? `?${query}` : ''}`, {
+      ApiKey: creds.apiKey, 'Request-Time': timestamp, Signature: signature,
+      'Content-Type': 'application/json',
+    });
+    if (json?.success === false || (json?.code !== undefined && Number(json.code) !== 0)) {
+      if (/api.?key|sign|permission|auth/i.test(String(json?.message ?? '')))
+        throw new CexError('PERMISSION', 'mexc', 'API Futures sin permiso de lectura o firma inválida');
+      throw new CexError('EXCHANGE', 'mexc', 'MEXC Futures rechazó la consulta');
+    }
+    return json?.data;
+  }
+  async function pubSpot(path: string) {
+    const { json } = await spot.get(path);
     return check(json);
+  }
+  async function pubFutures(path: string) {
+    const { json } = await futures.get(path);
+    if (json?.success === false) throw new CexError('EXCHANGE', 'mexc', 'Error en datos públicos de Futures');
+    return json?.data;
   }
 
   const adapter: ExchangeAdapter = {
     id: 'mexc',
     capabilities: {
-      balances: true, prices: true, positions: false, orders: true,
+      balances: true, prices: true, positions: true, orders: true,
       permissionIntrospection: false, sandbox: false, passphraseRequired: false,
     },
     async getPermissions(): Promise<PermissionReport> {
-      const r = await signed('/api/v3/account');
+      const r = await signedSpot('/api/v3/account');
       const raw: string[] = Array.isArray(r.permissions) ? r.permissions.map(String) : [];
       return {
         canRead: true,
         // Estos flags describen la cuenta, no permiten comprobar el alcance de escritura de la API key.
-        canTrade: false,
-        canWithdraw: false,
-        canTransfer: false,
-        verified: false,
-        raw,
+        canTrade: false, canWithdraw: false, canTransfer: false, verified: false, raw,
       };
     },
-    async ping() { await signed('/api/v3/account'); },
+    async ping() { await signedSpot('/api/v3/account'); },
     async getBalances(): Promise<Balance[]> {
-      const r = await signed('/api/v3/account');
-      return (r.balances ?? []).map((b: any) => ({
+      const [spotAccount, futuresAssets] = await Promise.all([
+        signedSpot('/api/v3/account'),
+        signedFutures('/api/v1/private/account/assets'),
+      ]);
+      const spotBalances = (spotAccount.balances ?? []).map((b: any) => ({
         asset: String(b.asset), free: num(b.free), locked: num(b.locked),
-        total: num(b.free) + num(b.locked),
-      })).filter((b: Balance) => b.total > 0);
+      }));
+      const futureBalances = (Array.isArray(futuresAssets) ? futuresAssets : []).map((b: any) => ({
+        asset: String(b.currency) + ' Futures',
+        free: num(b.availableBalance), locked: num(b.frozenBalance) + num(b.positionMargin),
+      }));
+      return [...spotBalances, ...futureBalances]
+        .map(b => ({ ...b, total: b.free + b.locked })).filter(b => b.total > 0);
     },
     async getPrices(symbols?: string[]): Promise<Ticker[]> {
-      const r = await pub('/api/v3/ticker/price');
-      const all = (r as any[]).map(t => ({ symbol: String(t.symbol), price: num(t.price) }));
+      const [spotTickers, futuresTickers] = await Promise.all([
+        pubSpot('/api/v3/ticker/price'),
+        pubFutures('/api/v1/contract/ticker'),
+      ]);
+      const spotRows = (spotTickers as any[]).map(t => ({ symbol: String(t.symbol), price: num(t.price) }));
+      const futureRows = (Array.isArray(futuresTickers) ? futuresTickers : [futuresTickers])
+        .filter(Boolean).map((t: any) => ({ symbol: String(t.symbol), price: num(t.lastPrice) }));
+      const all = [...spotRows, ...futureRows];
       return symbols?.length ? all.filter(t => symbols.includes(t.symbol)) : all;
     },
-    async getPositions(): Promise<Position[]> { return []; },
+    async getPositions(): Promise<Position[]> {
+      const r = await signedFutures('/api/v1/private/position/open_positions');
+      return (Array.isArray(r) ? r : []).filter((p: any) => num(p.holdVol) > 0).map(mapFuturePosition);
+    },
     async getOpenOrders(symbol?: string): Promise<Order[]> {
       if (!symbol) throw new CexError('UNSUPPORTED', 'mexc', 'MEXC requiere symbol para consultar órdenes abiertas');
-      const r = await signed('/api/v3/openOrders', { symbol });
+      const r = await signedSpot('/api/v3/openOrders', { symbol });
       return (r as any[]).map(mapOrder);
     },
     async getOrderHistory(q = {}): Promise<Order[]> {
       if (!q.symbol) throw new CexError('UNSUPPORTED', 'mexc', 'MEXC requiere symbol para consultar el historial');
-      const r = await signed('/api/v3/allOrders', { symbol: q.symbol, limit: q.limit ?? 100 });
+      const r = await signedSpot('/api/v3/allOrders', { symbol: q.symbol, limit: q.limit ?? 100 });
       return (r as any[]).map(mapOrder);
     },
   };
