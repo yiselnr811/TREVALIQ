@@ -40,9 +40,9 @@ export interface Order {
   id: string; symbol: string; side: 'buy' | 'sell'; type: string; status: string;
   price: number; qty: number; filledQty: number; time: number;
 }
-export interface HistoryQuery { symbol?: string; limit?: number }
+export interface HistoryQuery { symbol?: string; limit?: number }\n\nexport interface PlaceOrderInput {\n  symbol: string; side: 'buy' | 'sell'; type: 'market' | 'limit';\n  quantity: number; price?: number; clientOrderId: string;\n}\nexport interface PlaceOrderResult { orderId: string; symbol: string; side: 'buy' | 'sell'; type: string; status: string; price?: number; quantity: number; clientOrderId?: string; }
 
-/** Interfaz común. Solo métodos de lectura: no existe ningún método de trading. */
+/** Interfaz común de adaptadores CEX; trading habilitado solo donde el adapter lo implemente. */
 export interface ExchangeAdapter {
   readonly id: ExchangeId;
   readonly capabilities: Capabilities;
@@ -52,7 +52,7 @@ export interface ExchangeAdapter {
   getPrices(symbols?: string[]): Promise<Ticker[]>;
   getPositions(): Promise<Position[]>;
   getOpenOrders(symbol?: string): Promise<Order[]>;
-  getOrderHistory(q?: HistoryQuery): Promise<Order[]>;
+  getOrderHistory(q?: HistoryQuery): Promise<Order[]>;\n  placeSpotOrder?(input: PlaceOrderInput): Promise<PlaceOrderResult>;\n  cancelSpotOrder?(symbol: string, orderId: string): Promise<unknown>;
 }
 
 export type AdapterFactory = (
