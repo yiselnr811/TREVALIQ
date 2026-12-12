@@ -52,7 +52,7 @@ export class CexService {
    * (KuCoin), exige que el usuario confirme que la key es solo lectura.
    */
   async connect(userId: string, exchange: ExchangeId, creds: Credentials,
-                opts: AdapterOptions & { attestReadOnly?: boolean } = {}) {
+                opts: AdapterOptions & { attestReadOnly?: boolean; attestTrading?: boolean } = {}) {
     const factory = this.factories[exchange];
     if (!factory) throw new CexError('UNSUPPORTED', exchange, 'Exchange no soportado');
     const adapter = factory(creds, { sandbox: opts.sandbox });
