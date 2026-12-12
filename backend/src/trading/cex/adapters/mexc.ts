@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { CexError } from '../errors';
 import { HttpClient, RateLimiter, num } from '../http';
-import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker } from '../types';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult } from '../types';
 
 export const mexcSign = (secret: string, query: string) =>
   createHmac('sha256', secret).update(query).digest('hex');
@@ -42,7 +42,7 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     return j;
   }
 
-  async function signedSpot(path: string, params: Record<string, string | number> = {}) {
+  async function signedSpot(path: string, params: Record<string, string | number> = {}, method: 'GET' | 'POST' | 'DELETE' = 'GET') {
     const query = new URLSearchParams(Object.entries({
       ...params, recvWindow: 5000, timestamp: Date.now(),
     }).map(([k, v]) => [k, String(v)])).toString();
@@ -126,6 +126,20 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
       if (!symbol) throw new CexError('UNSUPPORTED', 'mexc', 'MEXC requiere symbol para consultar órdenes abiertas');
       const r = await signedSpot('/api/v3/openOrders', { symbol });
       return (r as any[]).map(mapOrder);
+    },
+    async placeSpotOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
+      if (!/^[A-Z0-9]{3,30}$/.test(input.symbol) || !Number.isFinite(input.quantity) || input.quantity <= 0)
+        throw new CexError('UNSUPPORTED', 'mexc', 'Símbolo o cantidad inválidos');
+      if (input.type === 'limit' && (!Number.isFinite(input.price) || Number(input.price) <= 0))
+        throw new CexError('UNSUPPORTED', 'mexc', 'Precio LIMIT inválido');
+      const params: Record<string,string|number> = {symbol:input.symbol,side:input.side.toUpperCase(),type:input.type.toUpperCase(),quantity:input.quantity,newClientOrderId:input.clientOrderId};
+      if(input.type==='limit') params.price=Number(input.price);
+      const r=await signedSpot('/api/v3/order',params,'POST');
+      return {orderId:String(r.orderId),symbol:String(r.symbol),side:input.side,type:String(r.type),status:'accepted',price:Number(r.price)||input.price,quantity:Number(r.origQty)||input.quantity,clientOrderId:String(r.clientOrderId??input.clientOrderId)};
+    },
+    async cancelSpotOrder(symbol:string,orderId:string):Promise<unknown> {
+      if(!/^[A-Z0-9]{3,30}$/.test(symbol)||!orderId.trim()) throw new CexError('UNSUPPORTED','mexc','Símbolo u orderId inválidos');
+      return signedSpot('/api/v3/order',{symbol,orderId},'DELETE');
     },
     async getOrderHistory(q = {}): Promise<Order[]> {
       if (!q.symbol) throw new CexError('UNSUPPORTED', 'mexc', 'MEXC requiere symbol para consultar el historial');
