@@ -55,10 +55,21 @@ public class MainActivity extends Activity {
         content.addView(text("Tu mercado. Tu estrategia. Tu control.",22,white,true));
         content.addView(text("Conecta tu cuenta TREVALIQ para gestionar conexiones CEX y seguimiento DEX.",14,muted,false));
         nameField = field("Nombre (solo para registro)");
-        emailField = field("Correo electrónico");
+        emailField = field("Correo electrónico"); emailField.setInputType(33);
         passwordField = field("Contraseña (mínimo 12 caracteres)"); passwordField.setInputType(129);
+        final boolean[] passwordVisible = {false};
+        Button visibilityButton = new Button(this);
+        visibilityButton.setText("MOSTRAR CONTRASEÑA");
+        visibilityButton.setTextColor(bg);
+        visibilityButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
+        visibilityButton.setOnClickListener(v -> {
+            passwordVisible[0] = !passwordVisible[0];
+            passwordField.setInputType(passwordVisible[0] ? 1 : 129);
+            passwordField.setSelection(passwordField.getText().length());
+            visibilityButton.setText(passwordVisible[0] ? "OCULTAR CONTRASEÑA" : "MOSTRAR CONTRASEÑA");
+        });
         if (registerMode) content.addView(nameField);
-        content.addView(emailField); content.addView(passwordField);
+        content.addView(emailField); content.addView(passwordField); content.addView(visibilityButton);
         button(registerMode ? "CREAR CUENTA" : "INICIAR SESIÓN", () -> {
             String email=emailField.getText().toString().trim(), pass=passwordField.getText().toString();
             if (email.isEmpty() || pass.isEmpty() || (registerMode && nameField.getText().toString().trim().length()<2)) {
