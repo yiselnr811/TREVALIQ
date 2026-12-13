@@ -29,6 +29,13 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    packaging {
+        resources {
+            // Netty jars contain duplicate INDEX.LIST metadata.
+            excludes += ['META-INF/INDEX.LIST']
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix '.debug'
