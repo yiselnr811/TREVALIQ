@@ -44,7 +44,19 @@ export class HttpClient {
   constructor(o: HttpOptions) { this.o = o; }
   get baseUrl() { return this.o.baseUrl; }
 
-  async get(pathAndQuery: string, headers: Record<string, string> = {}): Promise<any> {\n    return this.request('GET', pathAndQuery, headers);\n  }\n\n  async post(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {\n    return this.request('POST', pathAndQuery, headers, body);\n  }\n\n  async delete(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {\n    return this.request('DELETE', pathAndQuery, headers, body);\n  }\n\n  private async request(method: 'GET' | 'POST' | 'DELETE', pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+  async get(pathAndQuery: string, headers: Record<string, string> = {}): Promise<any> {
+    return this.request('GET', pathAndQuery, headers);
+  }
+
+  async post(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+    return this.request('POST', pathAndQuery, headers, body);
+  }
+
+  async delete(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+    return this.request('DELETE', pathAndQuery, headers, body);
+  }
+
+  private async request(method: 'GET' | 'POST' | 'DELETE', pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
     const f: FetchLike = this.o.fetchImpl ?? (globalThis.fetch as any);
     const sleep = this.o.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
     const max = this.o.maxRetries ?? 2;
