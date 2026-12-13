@@ -5,6 +5,7 @@ plugins {
 dependencies {
     // Web3 signer: private key remains inside Android and is never sent to TREVALIQ API.
     implementation 'org.web3j:core:4.12.3'
+    implementation 'org.msgpack:msgpack-core:0.9.8'
 }
 
 android {
