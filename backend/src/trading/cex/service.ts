@@ -28,7 +28,7 @@ export class MemoryStore implements ConnectionStore {
 /** Vista pública: NUNCA incluye credenciales ni el blob cifrado. */
 export const toPublic = (r: ConnectionRecord) => ({
   id: r.id, exchange: r.exchange, sandbox: r.sandbox, status: r.status,
-  permissions: { canRead: r.permissions.canRead, verified: r.permissions.verified },
+  permissions: { canRead: r.permissions.canRead, canTrade: r.permissions.canTrade, canWithdraw: r.permissions.canWithdraw, canTransfer: r.permissions.canTransfer, verified: r.permissions.verified },
   lastOkAt: r.lastOkAt, lastError: r.lastError,
 });
 
@@ -58,12 +58,9 @@ export class CexService {
     const adapter = factory(creds, { sandbox: opts.sandbox });
     const perms = await adapter.getPermissions();
 
-    if (perms.canTrade || perms.canWithdraw || perms.canTransfer)
-      throw new CexError('UNSAFE_PERMISSIONS', exchange,
-        'La API Key tiene permisos de trading, retiro o transferencia. Crea una nueva key solo de lectura.');
-    if (!perms.verified && !opts.attestReadOnly)
-      throw new CexError('UNSAFE_PERMISSIONS', exchange,
-        'Este exchange no permite verificar permisos. Confirma que la key es solo de lectura.');
+    if (perms.canWithdraw || perms.canTransfer) throw new CexError('UNSAFE_PERMISSIONS', exchange, 'La API Key permite retiros o transferencias. TREVALIQ no acepta claves con esos permisos.');
+    if (perms.canTrade && !opts.attestTrading) throw new CexError('UNSAFE_PERMISSIONS', exchange, 'La API Key permite operar. Confirma explícitamente trading real para conectarla.');
+    if (!perms.verified && !opts.attestReadOnly && !opts.attestTrading) throw new CexError('UNSAFE_PERMISSIONS', exchange, 'No se pueden verificar todos los permisos. Confirma explícitamente el alcance de la API key.');
 
     const id = randomUUID();
     await this.store.save({
