@@ -72,7 +72,8 @@ const routes: FastifyPluginAsync = async (app) => {
       return {data:await adapter.cancelSpotOrder(symbol,String(req.params.orderId)),live:true};
     }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error cancelando orden"}});}
   });
-\n  const readMethods: Record<string, string> = {
+
+  const readMethods: Record<string, string> = {
     balances: "getBalances",
     prices: "getPrices",
     positions: "getPositions",
