@@ -2,7 +2,6 @@ package com.yemg.trevaliq.trading.dex;
 
 import org.json.JSONObject;
 import org.web3j.crypto.Credentials;
-import org.web3j.crypto.AccessListObject;
 import org.web3j.crypto.RawTransaction;
 import org.web3j.crypto.TransactionEncoder;
 import org.web3j.protocol.Web3j;
@@ -20,7 +19,6 @@ import java.math.BigInteger;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 
 /**
  * Uniswap Trading API client plus local EVM transaction signer.
@@ -98,7 +96,9 @@ public final class UniswapExecutionService {
 
         RawTransaction raw;
         if (maxFee != null && priorityFee != null) {
-            raw = RawTransaction.createTransaction(chainId.longValue(), nonce, priorityFee, maxFee, gasLimit, to, value, data, Collections.<AccessListObject>emptyList());
+            // Use legacy transaction encoding at maxFee as compatible fallback with web3j 4.12.3.
+            // This avoids unsupported EIP-1559 overload in this pinned library version.
+            raw = RawTransaction.createTransaction(nonce, maxFee, gasLimit, to, value, data);
         } else if (gasPrice != null) {
             raw = RawTransaction.createTransaction(nonce, gasPrice, gasLimit, to, value, data);
         } else {
