@@ -174,10 +174,29 @@ public class MainActivity extends Activity {
             if(!sym.matches("[A-Z0-9]{3,30}")||!sd.matches("buy|sell")||!tp.matches("market|limit")||clientId.length()<3){toast("Par, lado, tipo o ID de cliente inválido.");return;}try{if(!(Double.parseDouble(q)>0)||("limit".equals(tp)&&!(Double.parseDouble(p)>0))){toast("Cantidad y precio LIMIT deben ser positivos.");return;}}catch(Exception ex){toast("Cantidad/precio no válidos.");return;}
             new android.app.AlertDialog.Builder(this).setTitle("CONFIRMACIÓN FINAL DE TRADING REAL").setMessage(sd.toUpperCase()+" "+q+" "+sym+" · "+tp.toUpperCase()+("limit".equals(tp)?" @ "+p:" MARKET")+"\nLa orden se transmitirá al exchange y puede ejecutarse inmediatamente.").setNegativeButton("No enviar",null).setPositiveButton("ENVIAR ORDEN REAL",(dd,ww)->{
                 JSONObject body=new JSONObject();try{body.put("symbol",sym);body.put("side",sd);body.put("type",tp);body.put("quantity",Double.parseDouble(q));if("limit".equals(tp))body.put("price",Double.parseDouble(p));body.put("clientOrderId",clientId);body.put("confirmLive",true);}catch(Exception ignored){}
-                apiAsync("POST","/cex/connections/"+id+"/orders",body,obj->renderJson("Orden transmitida · "+exchange,obj));
+                apiAsync("POST","/cex/connections/"+id+"/orders",body,obj->renderOrderResult(exchange,obj));
             }).show();
         }).show();
     }
+    private void renderOrderResult(String exchange,JSONObject response) {
+        content.addView(text("Resultado de la orden · "+exchange.toUpperCase(),20,accent,true));
+        JSONObject data=response.optJSONObject("data");
+        if(data==null)data=response;
+        card("Estado de transmisión",response.optBoolean("live",false)?"Orden enviada al exchange real":"Respuesta recibida");
+        card("ID de orden",data.optString("orderId",data.optString("id","No disponible")));
+        card("Par",data.optString("symbol","No disponible"));
+        card("Operación",data.optString("side","No disponible").toUpperCase()+" · "+data.optString("type","No disponible").toUpperCase());
+        card("Cantidad",data.optString("quantity",data.optString("origQty","No disponible")));
+        card("Precio",data.optString("price","Mercado / no reportado"));
+        card("Estado en exchange",data.optString("status","Aceptación reportada; consultar órdenes abiertas/historial para estado final"));
+        card("ID de cliente",data.optString("clientOrderId","No disponible"));
+        button("ACTUALIZAR ÓRDENES ABIERTAS",()->{
+            String connectionId="";
+            // Requery is available through the connected exchange list screen.
+            toast("Abre la tarjeta del exchange y pulsa ÓRDENES ABIERTAS para sincronizar el estado.");
+        });
+    }
+
     private void fetchCex(String id,String method,String exchange) {
         if("mexc".equalsIgnoreCase(exchange) && ("orders".equals(method)||"history".equals(method))) {
             EditText symbolField=field("Símbolo obligatorio, por ejemplo BTCUSDT");
