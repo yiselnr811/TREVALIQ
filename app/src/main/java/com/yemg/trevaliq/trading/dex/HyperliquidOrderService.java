@@ -3,7 +3,7 @@ package com.yemg.trevaliq.trading.dex;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.msgpack.core.MessagePack;
-import org.msgpack.core.MessagePacker;
+import org.msgpack.core.MessageBufferPacker;
 import org.web3j.crypto.ECKeyPair;
 import org.web3j.crypto.Hash;
 import org.web3j.crypto.Sign;
@@ -103,7 +103,7 @@ public final class HyperliquidOrderService {
             boolean reduceOnly, String tif, long nonce) throws Exception {
         // MessagePack ordered maps, explicitly emitted (not JSONObject.toString()).
         byte[] packed;
-        try (MessagePacker p = MessagePack.newDefaultBufferPacker()) {
+        try (MessageBufferPacker p = MessagePack.newDefaultBufferPacker()) {
             p.packMapHeader(3);
             p.packString("type"); p.packString("order");
             p.packString("orders"); p.packArrayHeader(1);
@@ -145,7 +145,7 @@ public final class HyperliquidOrderService {
         try { if(value==null || new BigInteger(value.replace(".","")).signum()<=0 || !value.matches("[0-9]+(\\.[0-9]+)?")) throw new IllegalArgumentException(label+" debe ser decimal positivo"); }
         catch(NumberFormatException e){throw new IllegalArgumentException(label+" inválido");}
     }
-    private static byte[] keccak(String value){return Hash.sha3(value.getBytes(StandardCharsets.UTF_8));}
+    private static byte[] keccak(String value){return Hash.sha3(value.getBytes(StandardCharsets.UTF_8));}\n    private static byte[] keccak(byte[] value){return Hash.sha3(value);}
     private static byte[] uintWord(BigInteger value){byte[] raw=value.toByteArray();byte[] out=new byte[32];int src=Math.max(0,raw.length-32);int len=Math.min(raw.length,32);System.arraycopy(raw,src,out,32-len,len);return out;}
     private static byte[] addressWord(String address){byte[] raw=Numeric.hexStringToByteArray(address);byte[] out=new byte[32];System.arraycopy(raw,0,out,32-raw.length,raw.length);return out;}
     private static byte[] concat(byte[]... arrays){int n=0;for(byte[] a:arrays)n+=a.length;byte[] out=new byte[n];int p=0;for(byte[] a:arrays){System.arraycopy(a,0,out,p,a.length);p+=a.length;}return out;}
