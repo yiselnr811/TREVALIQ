@@ -290,6 +290,14 @@ public class MainActivity extends Activity {
         java.util.Iterator<String> keys=obj.keys();
         while(keys.hasNext()){
             String key=keys.next();Object value=obj.opt(key);String label=humanLabel(key);
+            // Parse JSON serialized in string fields, common in some API responses.
+            if(value instanceof String){
+                String raw=((String)value).trim();
+                if(raw.startsWith("{")||raw.startsWith("[")){
+                    try { value=raw.startsWith("[")?new JSONArray(raw):new JSONObject(raw); }
+                    catch(Exception ignored) { }
+                }
+            }
             if(value instanceof JSONObject && ((JSONObject)value).length()>0){
                 content.addView(text(label,15,white,true));addJsonFields((JSONObject)value,depth+1);
             }else if(value instanceof JSONArray){
