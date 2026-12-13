@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/mexc-hyperliquid-readonly
+      - feature/live-cex-trading
     paths:
       - "backend/**"
       - "cex/**"
