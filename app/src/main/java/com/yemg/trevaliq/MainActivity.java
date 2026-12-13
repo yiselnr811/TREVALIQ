@@ -111,7 +111,7 @@ public class MainActivity extends Activity {
         button("COMPROBAR API Y BASE DE DATOS",()->{
             io.execute(()->{
                 try { JSONObject a=request("GET","/health",null,false); JSONObject b=request("GET","/health/database",null,false);
-                    runOnUiThread(()->{card("Estado API",a.toString()+"\n"+b.toString());toast("Comprobación terminada.");});
+                    runOnUiThread(()->{renderJson("Estado API",a);renderJson("Base de datos",b);toast("Comprobación terminada.");});
                 } catch(Exception e){showError(e);}
             });
         });
@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
                 JSONObject c=arr.optJSONObject(i); if(c==null)continue;
                 String id=c.optString("id","");
                 card(c.optString("exchange","Exchange").toUpperCase()+" · "+c.optString("status",""),
-                    "Permisos: "+c.optJSONObject("permissions")+"\nID: "+id);
+                    "Permisos: "+formatValue(c.optJSONObject("permissions"))+"\nID: "+id);
                 if(!id.isEmpty()){
                     button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances",c.optString("exchange","")));
                     button("PRECIOS",()->fetchCex(id,"prices",c.optString("exchange","")));
@@ -280,7 +280,45 @@ public class MainActivity extends Activity {
     }
 
     private void showError(Exception e) { runOnUiThread(()->toast(e.getMessage()==null?"Error de conexión":e.getMessage())); }
-    private void renderJson(String title,JSONObject obj) { content.addView(text(title,16,accent,true));content.addView(text(obj.toString(),12,white,false)); }
+    private void renderJson(String title,JSONObject obj) {
+        content.addView(text(title,18,accent,true));
+        if(obj==null||obj.length()==0){card("Sin datos","La respuesta llegó vacía.");return;}
+        addJsonFields(obj,0);
+    }
+    private void addJsonFields(JSONObject obj,int depth) {
+        if(obj==null||depth>4)return;
+        java.util.Iterator<String> keys=obj.keys();
+        while(keys.hasNext()){
+            String key=keys.next();Object value=obj.opt(key);String label=humanLabel(key);
+            if(value instanceof JSONObject && ((JSONObject)value).length()>0){
+                content.addView(text(label,15,white,true));addJsonFields((JSONObject)value,depth+1);
+            }else if(value instanceof JSONArray){
+                JSONArray arr=(JSONArray)value;content.addView(text(label+" · "+arr.length(),15,white,true));
+                if(arr.length()==0)content.addView(text("Sin elementos",13,muted,false));
+                for(int i=0;i<arr.length();i++){
+                    Object item=arr.opt(i);
+                    if(item instanceof JSONObject){
+                        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(10),dp(12),dp(10));box.setBackgroundColor(panel);
+                        JSONObject row=(JSONObject)item;java.util.Iterator<String> fields=row.keys();
+                        while(fields.hasNext()){String k=fields.next();TextView line=text(humanLabel(k)+": "+formatValue(row.opt(k)),13,white,false);line.setPadding(0,dp(3),0,dp(3));box.addView(line);}
+                        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);content.addView(box,lp);
+                    }else card("Elemento "+(i+1),formatValue(item));
+                }
+            }else card(label,formatValue(value));
+        }
+    }
+    private String formatValue(Object value){
+        if(value==null||value==JSONObject.NULL)return "No disponible";
+        if(value instanceof JSONObject){JSONObject o=(JSONObject)value;StringBuilder s=new StringBuilder();java.util.Iterator<String>it=o.keys();while(it.hasNext()){String k=it.next();if(s.length()>0)s.append(" · ");s.append(humanLabel(k)).append(": ").append(formatValue(o.opt(k)));}return s.length()==0?"Sin datos":s.toString();}
+        if(value instanceof JSONArray){JSONArray a=(JSONArray)value;StringBuilder s=new StringBuilder();for(int i=0;i<a.length();i++){if(s.length()>0)s.append("\\n");s.append("• ").append(formatValue(a.opt(i)));}return s.length()==0?"Sin elementos":s.toString();}
+        if(value instanceof Boolean)return ((Boolean)value)?"Sí":"No";
+        String raw=String.valueOf(value);if(raw.equalsIgnoreCase("connected"))return "Conectado";if(raw.equalsIgnoreCase("active"))return "Activo";if(raw.equalsIgnoreCase("error"))return "Error";return raw;
+    }
+    private String humanLabel(String key){
+        java.util.Map<String,String> labels=new java.util.HashMap<>();
+        labels.put("id","Identificador");labels.put("status","Estado");labels.put("exchange","Exchange");labels.put("symbol","Par");labels.put("side","Lado");labels.put("type","Tipo");labels.put("price","Precio");labels.put("quantity","Cantidad");labels.put("amount","Importe");labels.put("balance","Balance");labels.put("available","Disponible");labels.put("locked","Bloqueado");labels.put("total","Total");labels.put("timestamp","Fecha/hora");labels.put("time","Hora");labels.put("orderId","ID de orden");labels.put("clientOrderId","ID cliente");labels.put("message","Mensaje");labels.put("error","Error");labels.put("success","Correcto");labels.put("data","Datos");labels.put("permissions","Permisos");labels.put("canTrade","Puede operar");labels.put("canWithdraw","Puede retirar");labels.put("canTransfer","Puede transferir");labels.put("network","Red");labels.put("chain","Blockchain");labels.put("address","Dirección");labels.put("label","Etiqueta");labels.put("position","Posición");labels.put("entryPrice","Precio de entrada");labels.put("markPrice","Precio de marca");labels.put("unrealizedPnl","PnL no realizado");labels.put("pnl","PnL");labels.put("size","Tamaño");labels.put("leverage","Apalancamiento");labels.put("fundingRate","Tasa funding");labels.put("liquidationPrice","Precio de liquidación");labels.put("equity","Equity");labels.put("margin","Margen");labels.put("volume","Volumen");labels.put("openInterest","Interés abierto");labels.put("fee","Comisión");labels.put("createdAt","Creado");labels.put("updatedAt","Actualizado");
+        if(labels.containsKey(key))return labels.get(key);String k=key.replace("_"," ").replace("-"," ").trim();if(k.isEmpty())return key;return Character.toUpperCase(k.charAt(0))+k.substring(1);
+    }
     private void card(String title,String description) {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(15),dp(13),dp(15),dp(13));box.setBackgroundColor(panel);
         box.addView(text(title,16,white,true));TextView d=text(description,12,muted,false);d.setPadding(0,dp(6),0,0);box.addView(d);
