@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
+import com.yemg.trevaliq.security.LocalSecretVault;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
@@ -95,11 +96,12 @@ public class MainActivity extends Activity {
     private void home(String target) {
         screen=target; base(target);
         LinearLayout nav=new LinearLayout(this); nav.setBackgroundColor(panel); nav.setGravity(Gravity.CENTER);
-        navItem(nav,"Inicio"); navItem(nav,"CEX"); navItem(nav,"DEX"); navItem(nav,"Salir");
+        navItem(nav,"Inicio"); navItem(nav,"CEX"); navItem(nav,"DEX"); navItem(nav,"Trading seguro"); navItem(nav,"Salir");
         root.addView(nav,new LinearLayout.LayoutParams(-1,dp(56)));
         if("Inicio".equals(target)) dashboard();
         else if("CEX".equals(target)) cexPage();
         else if("DEX".equals(target)) dexPage();
+        else if("Trading seguro".equals(target)) secureTradingKeysPage();
     }
 
     private void dashboard() {
@@ -108,6 +110,7 @@ public class MainActivity extends Activity {
         card("CEX","Conecta Binance, Bybit, KuCoin, OKX, MEXC y WEEX con claves de solo lectura.","CEX");
         card("DEX","Supervisa wallets EVM, Solana y mercados/posiciones de Hyperliquid.","DEX");
         card("Seguridad","TREVALIQ no envía órdenes, no retira fondos y nunca solicita frases semilla.");
+        card("Trading seguro","Almacena las claves de Hyperliquid y SoDEX localmente con Android Keystore.","Trading seguro");
         button("COMPROBAR API Y BASE DE DATOS",()->{
             io.execute(()->{
                 try { JSONObject a=request("GET","/health",null,false); JSONObject b=request("GET","/health/database",null,false);
@@ -207,6 +210,32 @@ public class MainActivity extends Activity {
             return;
         }
         apiAsync("GET","/cex/connections/"+id+"/"+method,null,obj->renderJson("Resultado CEX · "+method,obj));
+    }
+
+
+    /** Local key custody screen. Secrets are encrypted with the Android Keystore vault. */
+    private void secureTradingKeysPage() {
+        content.addView(text("Claves locales · Trading",23,white,true));
+        content.addView(text("Las claves privadas se cifran en este dispositivo mediante AES-GCM y una clave no exportable de Android Keystore. No se transmiten ni se muestran al recuperar su estado.",13,muted,false));
+        Spinner provider = spinner(new String[]{"Hyperliquid Mainnet","Hyperliquid Testnet","SoDEX Spot","SoDEX Perps"});
+        content.addView(provider);
+        EditText privateKey = field("Clave privada (0x + 64 caracteres hex)");
+        privateKey.setInputType(129);
+        content.addView(privateKey);
+        TextView state = text("Estado: no consultado",13,muted,false); content.addView(state);
+        button("GUARDAR CLAVE CIFRADA",()->{
+            String secret=privateKey.getText().toString().trim();
+            if(!secret.matches("(?i)(0x)?[0-9a-f]{64}")){toast("Formato inválido: se requiere clave EVM de 32 bytes.");return;}
+            String vaultName="dex_signing_key_"+provider.getSelectedItemPosition();
+            try { LocalSecretVault.put(MainActivity.this,vaultName,secret); privateKey.setText(""); state.setText("Estado: clave guardada en Android Keystore"); toast("Clave guardada cifrada localmente."); }
+            catch(Exception e){showError(e);}
+        });
+        button("COMPROBAR ALMACENAMIENTO",()->{
+            try {String vaultName="dex_signing_key_"+provider.getSelectedItemPosition(); String saved=LocalSecretVault.get(MainActivity.this,vaultName); state.setText(saved==null?"Estado: no existe clave guardada":"Estado: clave cifrada disponible"); toast(saved==null?"No hay clave para este servicio.":"Clave local disponible; no se revela.");}
+            catch(Exception e){showError(e);}
+        });
+        button("ELIMINAR CLAVE LOCAL",()->new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Eliminar clave").setMessage("Se borrará la clave cifrada de este servicio del dispositivo.").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{LocalSecretVault.remove(MainActivity.this,"dex_signing_key_"+provider.getSelectedItemPosition());state.setText("Estado: clave eliminada");toast("Clave local eliminada.");}).show());
+        content.addView(text("Aviso: esta pantalla integra la custodia local. No habilita todavía órdenes reales; la firma y el envío de Hyperliquid/SoDEX deben validarse antes de usar fondos.",12,muted,false));
     }
 
     private void dexPage() {
