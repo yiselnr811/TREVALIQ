@@ -1,4 +1,4 @@
-export type ChainId = 'ethereum' | 'bsc' | 'arbitrum' | 'base' | 'solana';
+export type ChainId = 'ethereum' | 'bsc' | 'arbitrum' | 'base' | 'solana' | 'optimism' | 'polygon' | 'avalanche' | 'zksync' | 'linea';
 export type Network = 'mainnet' | 'testnet';
 
 export interface AssetRef {
