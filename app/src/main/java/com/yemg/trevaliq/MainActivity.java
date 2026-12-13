@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
     private void dexPage() {
         content.addView(text("Seguimiento DEX",23,white,true));
         content.addView(text("Registra solo direcciones públicas. Nunca pegues claves privadas ni frases semilla.",13,muted,false));
-        chainSpinner=spinner(new String[]{"ethereum","bsc","arbitrum","base","solana"});
+        chainSpinner=spinner(new String[]{"ethereum","bsc","arbitrum","base","optimism","polygon","avalanche","zksync","linea","solana"});
         networkSpinner=spinner(new String[]{"mainnet","testnet"});
         content.addView(text("Red",13,muted,true));content.addView(chainSpinner);
         content.addView(text("Entorno",13,muted,true));content.addView(networkSpinner);
