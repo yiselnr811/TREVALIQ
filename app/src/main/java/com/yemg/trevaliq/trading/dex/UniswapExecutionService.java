@@ -86,7 +86,7 @@ public final class UniswapExecutionService {
             throw new IllegalArgumentException("La dirección de la transacción no coincide con la wallet seleccionada");
 
         BigInteger chainId = requiredHexOrDecimal(transaction, "chainId");
-        BigInteger nonce = requiredHexOrDecimal(transaction, "nonce");
+        BigInteger nonce = optionalHexOrDecimal(transaction, "nonce", null);
         BigInteger gasLimit = requiredHexOrDecimal(transaction, "gasLimit");
         BigInteger value = optionalHexOrDecimal(transaction, "value", BigInteger.ZERO);
         String to = transaction.optString("to", "");
