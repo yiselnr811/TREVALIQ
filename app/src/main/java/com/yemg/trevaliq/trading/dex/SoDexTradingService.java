@@ -88,7 +88,7 @@ public final class SoDexTradingService {
         String key=privateKeyHex.startsWith("0x")?privateKeyHex.substring(2):privateKeyHex;
         return "0x"+Keys.getAddress(ECKeyPair.create(new BigInteger(key,16)));
     }
-    private static byte[] keccak(String value){return Hash.sha3(value.getBytes(StandardCharsets.UTF_8));}
+    private static byte[] keccak(String value){return Hash.sha3(value.getBytes(StandardCharsets.UTF_8));}\n    private static byte[] keccak(byte[] value){return Hash.sha3(value);}
     private static byte[] uintWord(BigInteger value){byte[] raw=value.toByteArray();byte[] out=new byte[32];int src=Math.max(0,raw.length-32);int len=Math.min(raw.length,32);System.arraycopy(raw,src,out,32-len,len);return out;}
     private static byte[] addressWord(String address){String clean=address.startsWith("0x")?address.substring(2):address;byte[] raw=Numeric.hexStringToByteArray("0x"+clean);byte[] out=new byte[32];System.arraycopy(raw,0,out,32-raw.length,raw.length);return out;}
     private static byte[] concat(byte[]... arrays){int n=0;for(byte[] a:arrays)n+=a.length;byte[] out=new byte[n];int p=0;for(byte[] a:arrays){System.arraycopy(a,0,out,p,a.length);p+=a.length;}return out;}
