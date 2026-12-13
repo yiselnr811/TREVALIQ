@@ -111,7 +111,7 @@ public class MainActivity extends Activity {
         button("COMPROBAR API Y BASE DE DATOS",()->{
             io.execute(()->{
                 try { JSONObject a=request("GET","/health",null,false); JSONObject b=request("GET","/health/database",null,false);
-                    runOnUiThread(()->{card("Estado API",a.toString()+"\n"+b.toString());toast("Comprobación terminada.");});
+                    runOnUiThread(()->{renderJson("Estado API",a);renderJson("Base de datos",b);toast("Comprobación terminada.");});
                 } catch(Exception e){showError(e);}
             });
         });
@@ -119,19 +119,19 @@ public class MainActivity extends Activity {
 
     private void cexPage() {
         content.addView(text("Exchanges centralizados",23,white,true));
-        content.addView(text("Usa una API key con lectura únicamente. Desactiva trading, retiros y transferencias en el exchange.",13,muted,false));
+        content.addView(text("Para operar, habilita trading en la API key. Retiros y transferencias deben permanecer deshabilitados.",13,muted,false));
         exchangeSpinner=spinner(new String[]{"binance","bybit","kucoin","okx","mexc","weex"});
         content.addView(exchangeSpinner);
         cexKeyField=field("API Key"); cexSecretField=field("API Secret"); cexSecretField.setInputType(129); cexPassField=field("Passphrase (WEEX obligatoria; OKX/KuCoin si aplica)"); cexPassField.setInputType(129);
         content.addView(cexKeyField); content.addView(cexSecretField); content.addView(cexPassField);
-        readOnlyCheck=new CheckBox(this); readOnlyCheck.setText("Confirmo que la clave es SOLO LECTURA y no permite operar, retirar ni transferir.");
+        readOnlyCheck=new CheckBox(this); readOnlyCheck.setText("Confirmo que autorizo trading REAL desde TREVALIQ. La clave NO permite retiros ni transferencias.");
         readOnlyCheck.setTextColor(white); content.addView(readOnlyCheck);
         button("CONECTAR EXCHANGE",()->{
-            if(!readOnlyCheck.isChecked()){toast("Confirma primero que la clave es solo lectura.");return;}
+            if(!readOnlyCheck.isChecked()){toast("Confirma el permiso para trading real y que retiros/transferencias están desactivados.");return;}
             String key=cexKeyField.getText().toString().trim(), secret=cexSecretField.getText().toString(), pass=cexPassField.getText().toString();
             if(key.isEmpty()||secret.isEmpty()){toast("API Key y API Secret son obligatorios.");return;}
             JSONObject body=new JSONObject();
-            try{body.put("exchange",exchangeSpinner.getSelectedItem().toString());body.put("apiKey",key);body.put("apiSecret",secret);if(!pass.isEmpty())body.put("passphrase",pass);body.put("sandbox",false);body.put("attestReadOnly",true);}catch(Exception ignored){}
+            try{body.put("exchange",exchangeSpinner.getSelectedItem().toString());body.put("apiKey",key);body.put("apiSecret",secret);if(!pass.isEmpty())body.put("passphrase",pass);body.put("sandbox",false);body.put("attestTrading",true);}catch(Exception ignored){}
             cexKeyField.setText("");cexSecretField.setText("");cexPassField.setText("");
             buttonBusy("/cex/connections",body,true,obj->{toast("Exchange conectado.");loadCex();});
         });
@@ -151,12 +151,13 @@ public class MainActivity extends Activity {
                 JSONObject c=arr.optJSONObject(i); if(c==null)continue;
                 String id=c.optString("id","");
                 card(c.optString("exchange","Exchange").toUpperCase()+" · "+c.optString("status",""),
-                    "Permisos: "+c.optJSONObject("permissions")+"\nID: "+id);
+                    "Permisos: "+formatValue(c.optJSONObject("permissions"))+"\nID: "+id);
                 if(!id.isEmpty()){
                     button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances",c.optString("exchange","")));
                     button("PRECIOS",()->fetchCex(id,"prices",c.optString("exchange","")));
                     button("POSICIONES",()->fetchCex(id,"positions",c.optString("exchange","")));
                     button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders",c.optString("exchange","")));
+                    button("NUEVA ORDEN SPOT REAL",()->showLiveOrderDialog(id,c.optString("exchange","")));
                     button("HISTORIAL",()->fetchCex(id,"history",c.optString("exchange","")));
                     button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
                 }
@@ -164,6 +165,19 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void showLiveOrderDialog(String id,String exchange) {
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
+        EditText symbol=field("Par, ej. BTCUSDT");EditText side=field("Lado: buy o sell");side.setText("buy");EditText type=field("Tipo: market o limit");type.setText("market");EditText qty=field("Cantidad base (decimal)");EditText price=field("Precio LIMIT (solo limit)");EditText cid=field("ID cliente único (idempotencia)");cid.setText("tv-"+System.currentTimeMillis());
+        form.addView(symbol);form.addView(side);form.addView(type);form.addView(qty);form.addView(price);form.addView(cid);
+        new android.app.AlertDialog.Builder(this).setTitle("Orden Spot REAL · "+exchange.toUpperCase()).setMessage("Esto enviará una orden real al exchange. Comprueba par, lado, cantidad y precio.").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("REVISAR Y CONFIRMAR", (d,w)->{
+            String sym=symbol.getText().toString().trim().toUpperCase(), sd=side.getText().toString().trim().toLowerCase(), tp=type.getText().toString().trim().toLowerCase(), q=qty.getText().toString().trim(), p=price.getText().toString().trim(), clientId=cid.getText().toString().trim();
+            if(!sym.matches("[A-Z0-9]{3,30}")||!sd.matches("buy|sell")||!tp.matches("market|limit")||clientId.length()<3){toast("Par, lado, tipo o ID de cliente inválido.");return;}try{if(!(Double.parseDouble(q)>0)||("limit".equals(tp)&&!(Double.parseDouble(p)>0))){toast("Cantidad y precio LIMIT deben ser positivos.");return;}}catch(Exception ex){toast("Cantidad/precio no válidos.");return;}
+            new android.app.AlertDialog.Builder(this).setTitle("CONFIRMACIÓN FINAL DE TRADING REAL").setMessage(sd.toUpperCase()+" "+q+" "+sym+" · "+tp.toUpperCase()+("limit".equals(tp)?" @ "+p:" MARKET")+"\nLa orden se transmitirá al exchange y puede ejecutarse inmediatamente.").setNegativeButton("No enviar",null).setPositiveButton("ENVIAR ORDEN REAL",(dd,ww)->{
+                JSONObject body=new JSONObject();try{body.put("symbol",sym);body.put("side",sd);body.put("type",tp);body.put("quantity",Double.parseDouble(q));if("limit".equals(tp))body.put("price",Double.parseDouble(p));body.put("clientOrderId",clientId);body.put("confirmLive",true);}catch(Exception ignored){}
+                apiAsync("POST","/cex/connections/"+id+"/orders",body,obj->renderJson("Orden transmitida · "+exchange,obj));
+            }).show();
+        }).show();
+    }
     private void fetchCex(String id,String method,String exchange) {
         if("mexc".equalsIgnoreCase(exchange) && ("orders".equals(method)||"history".equals(method))) {
             EditText symbolField=field("Símbolo obligatorio, por ejemplo BTCUSDT");
@@ -182,7 +196,7 @@ public class MainActivity extends Activity {
     private void dexPage() {
         content.addView(text("Seguimiento DEX",23,white,true));
         content.addView(text("Registra solo direcciones públicas. Nunca pegues claves privadas ni frases semilla.",13,muted,false));
-        chainSpinner=spinner(new String[]{"ethereum","bsc","arbitrum","base","solana"});
+        chainSpinner=spinner(new String[]{"ethereum","bsc","arbitrum","base","optimism","polygon","avalanche","zksync","linea","solana"});
         networkSpinner=spinner(new String[]{"mainnet","testnet"});
         content.addView(text("Red",13,muted,true));content.addView(chainSpinner);
         content.addView(text("Entorno",13,muted,true));content.addView(networkSpinner);
@@ -266,7 +280,53 @@ public class MainActivity extends Activity {
     }
 
     private void showError(Exception e) { runOnUiThread(()->toast(e.getMessage()==null?"Error de conexión":e.getMessage())); }
-    private void renderJson(String title,JSONObject obj) { content.addView(text(title,16,accent,true));content.addView(text(obj.toString(),12,white,false)); }
+    private void renderJson(String title,JSONObject obj) {
+        content.addView(text(title,18,accent,true));
+        if(obj==null||obj.length()==0){card("Sin datos","La respuesta llegó vacía.");return;}
+        addJsonFields(obj,0);
+    }
+    private void addJsonFields(JSONObject obj,int depth) {
+        if(obj==null||depth>4)return;
+        java.util.Iterator<String> keys=obj.keys();
+        while(keys.hasNext()){
+            String key=keys.next();Object value=obj.opt(key);String label=humanLabel(key);
+            // Parse JSON serialized in string fields, common in some API responses.
+            if(value instanceof String){
+                String raw=((String)value).trim();
+                if(raw.startsWith("{")||raw.startsWith("[")){
+                    try { value=raw.startsWith("[")?new JSONArray(raw):new JSONObject(raw); }
+                    catch(Exception ignored) { }
+                }
+            }
+            if(value instanceof JSONObject && ((JSONObject)value).length()>0){
+                content.addView(text(label,15,white,true));addJsonFields((JSONObject)value,depth+1);
+            }else if(value instanceof JSONArray){
+                JSONArray arr=(JSONArray)value;content.addView(text(label+" · "+arr.length(),15,white,true));
+                if(arr.length()==0)content.addView(text("Sin elementos",13,muted,false));
+                for(int i=0;i<arr.length();i++){
+                    Object item=arr.opt(i);
+                    if(item instanceof JSONObject){
+                        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(10),dp(12),dp(10));box.setBackgroundColor(panel);
+                        JSONObject row=(JSONObject)item;java.util.Iterator<String> fields=row.keys();
+                        while(fields.hasNext()){String k=fields.next();TextView line=text(humanLabel(k)+": "+formatValue(row.opt(k)),13,white,false);line.setPadding(0,dp(3),0,dp(3));box.addView(line);}
+                        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);content.addView(box,lp);
+                    }else card("Elemento "+(i+1),formatValue(item));
+                }
+            }else card(label,formatValue(value));
+        }
+    }
+    private String formatValue(Object value){
+        if(value==null||value==JSONObject.NULL)return "No disponible";
+        if(value instanceof JSONObject){JSONObject o=(JSONObject)value;StringBuilder s=new StringBuilder();java.util.Iterator<String>it=o.keys();while(it.hasNext()){String k=it.next();if(s.length()>0)s.append(" · ");s.append(humanLabel(k)).append(": ").append(formatValue(o.opt(k)));}return s.length()==0?"Sin datos":s.toString();}
+        if(value instanceof JSONArray){JSONArray a=(JSONArray)value;StringBuilder s=new StringBuilder();for(int i=0;i<a.length();i++){if(s.length()>0)s.append("\\n");s.append("• ").append(formatValue(a.opt(i)));}return s.length()==0?"Sin elementos":s.toString();}
+        if(value instanceof Boolean)return ((Boolean)value)?"Sí":"No";
+        String raw=String.valueOf(value);if(raw.equalsIgnoreCase("connected"))return "Conectado";if(raw.equalsIgnoreCase("active"))return "Activo";if(raw.equalsIgnoreCase("error"))return "Error";return raw;
+    }
+    private String humanLabel(String key){
+        java.util.Map<String,String> labels=new java.util.HashMap<>();
+        labels.put("id","Identificador");labels.put("status","Estado");labels.put("exchange","Exchange");labels.put("symbol","Par");labels.put("side","Lado");labels.put("type","Tipo");labels.put("price","Precio");labels.put("quantity","Cantidad");labels.put("amount","Importe");labels.put("balance","Balance");labels.put("available","Disponible");labels.put("locked","Bloqueado");labels.put("total","Total");labels.put("timestamp","Fecha/hora");labels.put("time","Hora");labels.put("orderId","ID de orden");labels.put("clientOrderId","ID cliente");labels.put("message","Mensaje");labels.put("error","Error");labels.put("success","Correcto");labels.put("data","Datos");labels.put("permissions","Permisos");labels.put("canTrade","Puede operar");labels.put("canWithdraw","Puede retirar");labels.put("canTransfer","Puede transferir");labels.put("network","Red");labels.put("chain","Blockchain");labels.put("address","Dirección");labels.put("label","Etiqueta");labels.put("position","Posición");labels.put("entryPrice","Precio de entrada");labels.put("markPrice","Precio de marca");labels.put("unrealizedPnl","PnL no realizado");labels.put("pnl","PnL");labels.put("size","Tamaño");labels.put("leverage","Apalancamiento");labels.put("fundingRate","Tasa funding");labels.put("liquidationPrice","Precio de liquidación");labels.put("equity","Equity");labels.put("margin","Margen");labels.put("volume","Volumen");labels.put("openInterest","Interés abierto");labels.put("fee","Comisión");labels.put("createdAt","Creado");labels.put("updatedAt","Actualizado");
+        if(labels.containsKey(key))return labels.get(key);String k=key.replace("_"," ").replace("-"," ").trim();if(k.isEmpty())return key;return Character.toUpperCase(k.charAt(0))+k.substring(1);
+    }
     private void card(String title,String description) {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(15),dp(13),dp(15),dp(13));box.setBackgroundColor(panel);
         box.addView(text(title,16,white,true));TextView d=text(description,12,muted,false);d.setPadding(0,dp(6),0,0);box.addView(d);

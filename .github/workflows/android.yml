@@ -2,7 +2,7 @@ name: TREVALIQ Android Build
 
 on:
   push:
-    branches: [main, feature/mexc-hyperliquid-readonly]
+    branches: [main, feature/mexc-hyperliquid-readonly, feature/live-cex-trading]
   pull_request:
     branches: [main]
   workflow_dispatch:

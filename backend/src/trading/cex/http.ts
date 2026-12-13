@@ -38,16 +38,25 @@ export interface HttpOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-/**
- * Cliente HTTP de SOLO LECTURA: el tipo del método es literal 'GET',
- * así ningún adaptador puede enviar POST/DELETE (órdenes, retiros, etc.).
- */
+/** Cliente HTTP con verbos explícitos para adaptadores CEX. */
 export class HttpClient {
   private o: HttpOptions;
   constructor(o: HttpOptions) { this.o = o; }
   get baseUrl() { return this.o.baseUrl; }
 
   async get(pathAndQuery: string, headers: Record<string, string> = {}): Promise<any> {
+    return this.request('GET', pathAndQuery, headers);
+  }
+
+  async post(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+    return this.request('POST', pathAndQuery, headers, body);
+  }
+
+  async delete(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+    return this.request('DELETE', pathAndQuery, headers, body);
+  }
+
+  private async request(method: 'GET' | 'POST' | 'DELETE', pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
     const f: FetchLike = this.o.fetchImpl ?? (globalThis.fetch as any);
     const sleep = this.o.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
     const max = this.o.maxRetries ?? 2;
@@ -59,7 +68,7 @@ export class HttpClient {
         const timer = setTimeout(() => ctrl.abort(), this.o.timeoutMs ?? 10_000);
         let res;
         try {
-          res = await f(this.o.baseUrl + pathAndQuery, { method: 'GET', headers, signal: ctrl.signal });
+          res = await f(this.o.baseUrl + pathAndQuery, { method, headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: ctrl.signal });
         } finally { clearTimeout(timer); }
         const body = await res.text();
         if (res.status === 429 || res.status === 418) {
