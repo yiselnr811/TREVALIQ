@@ -119,19 +119,19 @@ public class MainActivity extends Activity {
 
     private void cexPage() {
         content.addView(text("Exchanges centralizados",23,white,true));
-        content.addView(text("Usa una API key con lectura únicamente. Desactiva trading, retiros y transferencias en el exchange.",13,muted,false));
+        content.addView(text("Para operar, habilita trading en la API key. Retiros y transferencias deben permanecer deshabilitados.",13,muted,false));
         exchangeSpinner=spinner(new String[]{"binance","bybit","kucoin","okx","mexc","weex"});
         content.addView(exchangeSpinner);
         cexKeyField=field("API Key"); cexSecretField=field("API Secret"); cexSecretField.setInputType(129); cexPassField=field("Passphrase (WEEX obligatoria; OKX/KuCoin si aplica)"); cexPassField.setInputType(129);
         content.addView(cexKeyField); content.addView(cexSecretField); content.addView(cexPassField);
-        readOnlyCheck=new CheckBox(this); readOnlyCheck.setText("Confirmo que la clave es SOLO LECTURA y no permite operar, retirar ni transferir.");
+        readOnlyCheck=new CheckBox(this); readOnlyCheck.setText("Confirmo que autorizo trading REAL desde TREVALIQ. La clave NO permite retiros ni transferencias.");
         readOnlyCheck.setTextColor(white); content.addView(readOnlyCheck);
         button("CONECTAR EXCHANGE",()->{
-            if(!readOnlyCheck.isChecked()){toast("Confirma primero que la clave es solo lectura.");return;}
+            if(!readOnlyCheck.isChecked()){toast("Confirma el permiso para trading real y que retiros/transferencias están desactivados.");return;}
             String key=cexKeyField.getText().toString().trim(), secret=cexSecretField.getText().toString(), pass=cexPassField.getText().toString();
             if(key.isEmpty()||secret.isEmpty()){toast("API Key y API Secret son obligatorios.");return;}
             JSONObject body=new JSONObject();
-            try{body.put("exchange",exchangeSpinner.getSelectedItem().toString());body.put("apiKey",key);body.put("apiSecret",secret);if(!pass.isEmpty())body.put("passphrase",pass);body.put("sandbox",false);body.put("attestReadOnly",true);}catch(Exception ignored){}
+            try{body.put("exchange",exchangeSpinner.getSelectedItem().toString());body.put("apiKey",key);body.put("apiSecret",secret);if(!pass.isEmpty())body.put("passphrase",pass);body.put("sandbox",false);body.put("attestTrading",true);}catch(Exception ignored){}
             cexKeyField.setText("");cexSecretField.setText("");cexPassField.setText("");
             buttonBusy("/cex/connections",body,true,obj->{toast("Exchange conectado.");loadCex();});
         });
@@ -157,6 +157,7 @@ public class MainActivity extends Activity {
                     button("PRECIOS",()->fetchCex(id,"prices",c.optString("exchange","")));
                     button("POSICIONES",()->fetchCex(id,"positions",c.optString("exchange","")));
                     button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders",c.optString("exchange","")));
+                    button("NUEVA ORDEN SPOT REAL",()->showLiveOrderDialog(id,c.optString("exchange","")));
                     button("HISTORIAL",()->fetchCex(id,"history",c.optString("exchange","")));
                     button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
                 }
@@ -164,6 +165,19 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void showLiveOrderDialog(String id,String exchange) {
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
+        EditText symbol=field("Par, ej. BTCUSDT");EditText side=field("Lado: buy o sell");side.setText("buy");EditText type=field("Tipo: market o limit");type.setText("market");EditText qty=field("Cantidad base (decimal)");EditText price=field("Precio LIMIT (solo limit)");EditText cid=field("ID cliente único (idempotencia)");cid.setText("tv-"+System.currentTimeMillis());
+        form.addView(symbol);form.addView(side);form.addView(type);form.addView(qty);form.addView(price);form.addView(cid);
+        new android.app.AlertDialog.Builder(this).setTitle("Orden Spot REAL · "+exchange.toUpperCase()).setMessage("Esto enviará una orden real al exchange. Comprueba par, lado, cantidad y precio.").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("REVISAR Y CONFIRMAR", (d,w)->{
+            String sym=symbol.getText().toString().trim().toUpperCase(), sd=side.getText().toString().trim().toLowerCase(), tp=type.getText().toString().trim().toLowerCase(), q=qty.getText().toString().trim(), p=price.getText().toString().trim(), clientId=cid.getText().toString().trim();
+            if(!sym.matches("[A-Z0-9]{3,30}")||!sd.matches("buy|sell")||!tp.matches("market|limit")||clientId.length()<3){toast("Par, lado, tipo o ID de cliente inválido.");return;}try{if(!(Double.parseDouble(q)>0)||("limit".equals(tp)&&!(Double.parseDouble(p)>0))){toast("Cantidad y precio LIMIT deben ser positivos.");return;}}catch(Exception ex){toast("Cantidad/precio no válidos.");return;}
+            new android.app.AlertDialog.Builder(this).setTitle("CONFIRMACIÓN FINAL DE TRADING REAL").setMessage(sd.toUpperCase()+" "+q+" "+sym+" · "+tp.toUpperCase()+("limit".equals(tp)?" @ "+p:" MARKET")+"\nLa orden se transmitirá al exchange y puede ejecutarse inmediatamente.").setNegativeButton("No enviar",null).setPositiveButton("ENVIAR ORDEN REAL",(dd,ww)->{
+                JSONObject body=new JSONObject();try{body.put("symbol",sym);body.put("side",sd);body.put("type",tp);body.put("quantity",Double.parseDouble(q));if("limit".equals(tp))body.put("price",Double.parseDouble(p));body.put("clientOrderId",clientId);body.put("confirmLive",true);}catch(Exception ignored){}
+                apiAsync("POST","/cex/connections/"+id+"/orders",body,obj->renderJson("Orden transmitida · "+exchange,obj));
+            }).show();
+        }).show();
+    }
     private void fetchCex(String id,String method,String exchange) {
         if("mexc".equalsIgnoreCase(exchange) && ("orders".equals(method)||"history".equals(method))) {
             EditText symbolField=field("Símbolo obligatorio, por ejemplo BTCUSDT");
