@@ -23,6 +23,11 @@ export const CHAINS: ChainConfig[] = [
   { chain: 'zksync', network: 'mainnet', kind: 'evm', chainId: 324, nativeSymbol: 'ETH', nativeDecimals: 18, nativePriceId: 'coingecko:ethereum', llamaChain: 'era', defaultRpcs: ['https://mainnet.era.zksync.io'], logChunk: 1000 },
   { chain: 'linea', network: 'mainnet', kind: 'evm', chainId: 59144, nativeSymbol: 'ETH', nativeDecimals: 18, nativePriceId: 'coingecko:ethereum', llamaChain: 'linea', defaultRpcs: ['https://rpc.linea.build'], logChunk: 1000 },
   { chain: 'solana', network: 'mainnet', kind: 'solana', nativeSymbol: 'SOL', nativeDecimals: 9, nativePriceId: 'coingecko:solana', llamaChain: 'solana', defaultRpcs: ['https://api.mainnet-beta.solana.com'] },
+  { chain: 'optimism', network: 'testnet', kind: 'evm', chainId: 11155420, nativeSymbol: 'ETH', nativeDecimals: 18, nativePriceId: '', llamaChain: 'optimism', defaultRpcs: ['https://sepolia.optimism.io'], logChunk: 1000 },
+  { chain: 'polygon', network: 'testnet', kind: 'evm', chainId: 80002, nativeSymbol: 'POL', nativeDecimals: 18, nativePriceId: '', llamaChain: 'polygon', defaultRpcs: ['https://rpc-amoy.polygon.technology'], logChunk: 1000 },
+  { chain: 'avalanche', network: 'testnet', kind: 'evm', chainId: 43113, nativeSymbol: 'AVAX', nativeDecimals: 18, nativePriceId: '', llamaChain: 'avax', defaultRpcs: ['https://api.avax-test.network/ext/bc/C/rpc'], logChunk: 1000 },
+  { chain: 'zksync', network: 'testnet', kind: 'evm', chainId: 300, nativeSymbol: 'ETH', nativeDecimals: 18, nativePriceId: '', llamaChain: 'era', defaultRpcs: ['https://sepolia.era.zksync.dev'], logChunk: 1000 },
+  { chain: 'linea', network: 'testnet', kind: 'evm', chainId: 59141, nativeSymbol: 'ETH', nativeDecimals: 18, nativePriceId: '', llamaChain: 'linea', defaultRpcs: ['https://rpc.sepolia.linea.build'], logChunk: 1000 },
   // Redes de prueba (sin valor de mercado: no se consultan precios)
   { chain: 'ethereum', network: 'testnet', kind: 'evm', chainId: 11155111, nativeSymbol: 'ETH', nativeDecimals: 18, nativePriceId: '', llamaChain: 'ethereum', defaultRpcs: ['https://ethereum-sepolia-rpc.publicnode.com'], logChunk: 1000 },
   { chain: 'bsc', network: 'testnet', kind: 'evm', chainId: 97, nativeSymbol: 'tBNB', nativeDecimals: 18, nativePriceId: '', llamaChain: 'bsc', defaultRpcs: ['https://data-seed-prebsc-1-s1.bnbchain.org:8545'], logChunk: 1000 },
