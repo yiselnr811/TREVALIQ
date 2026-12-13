@@ -32,7 +32,7 @@ android {
     packaging {
         resources {
             // Netty jars contain duplicate INDEX.LIST metadata.
-            excludes += ['META-INF/INDEX.LIST']
+            excludes += ['META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES']
         }
     }
 
