@@ -68,7 +68,6 @@ public final class SoDexTradingService {
         c.setRequestProperty("Accept","application/json");
         c.setRequestProperty("X-API-Sign",signature);
         c.setRequestProperty("X-API-Nonce",String.valueOf(nonce));
-        c.setRequestProperty("X-API-Chain",String.valueOf(chainId));
         if (apiKeyName != null && !apiKeyName.trim().isEmpty())
             c.setRequestProperty("X-API-Key",apiKeyName.trim());
         byte[] body=params.toString().getBytes(StandardCharsets.UTF_8);
@@ -79,8 +78,8 @@ public final class SoDexTradingService {
         if(stream!=null)try(BufferedReader br=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))){String line;while((line=br.readLine())!=null)text.append(line);}
         c.disconnect();
         JSONObject result=text.length()==0?new JSONObject():new JSONObject(text.toString());
-        if(code<200||code>=300)throw new IOException("SoDEX HTTP "+code+": "+result.optString("message",text.toString()));
-        if(result.optInt("code",0)!=0)throw new IOException("SoDEX rechazó la acción: "+result.optString("message","error API"));
+        if(code<200||code>=300)throw new IOException("SoDEX HTTP "+code+": "+result.optString("error",result.optString("message",text.toString())));
+        if(result.optInt("code",0)!=0)throw new IOException("SoDEX rechazó la acción: "+result.optString("error",result.optString("message","error API")));
         return result;
     }
 
