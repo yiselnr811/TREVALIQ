@@ -106,7 +106,7 @@ public final class UniswapExecutionService {
             throw new IllegalArgumentException("Destino de contrato inválido");
         if (!data.matches("(?i)0x[0-9a-f]+") || data.length() < 4 || (data.length() & 1) != 0)
             throw new IllegalArgumentException("Calldata ausente o inválido; se cancela para proteger los fondos");
-        if (chainId.signum() <= 0 || chainId.bitLength() > 63 || gasLimit.signum() <= 0 || value.signum() < 0)
+        if (chainId.signum() <= 0 || chainId.bitLength() > 63 || (gasLimit != null && gasLimit.signum() <= 0) || value.signum() < 0)
             throw new IllegalArgumentException("ChainId, gasLimit o value fuera de rango");
 
         BigInteger gasPrice = optionalHexOrDecimal(transaction, "gasPrice", null);
