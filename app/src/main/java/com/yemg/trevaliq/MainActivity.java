@@ -358,7 +358,8 @@ public class MainActivity extends Activity {
                         approvalRequest.put("walletAddress",address);approvalRequest.put("token",input.optString("token",tin));
                         approvalRequest.put("amount",input.optString("amount",amt));approvalRequest.put("chainId",chainId);
                         approvalRequest.put("includeGasInfo",true);
-                        JSONObject approvalResponse=UniswapExecutionService.checkApproval(apiKey,approvalRequest);
+                        JSONObject approvalResponse=response.optBoolean("isTokenApprovalApplicable",true)
+                            ?UniswapExecutionService.checkApproval(apiKey,approvalRequest):new JSONObject();
                         JSONObject approval=approvalResponse.optJSONObject("approval");
                         if(approval!=null && approval.length()>0){
                             String approvalSummary=describeExactApproval(approval);
@@ -406,7 +407,7 @@ public class MainActivity extends Activity {
                 if(fresh.opt("permitData")!=null && fresh.opt("permitData")!=JSONObject.NULL)
                     throw new IllegalStateException("La cotización renovada requiere Permit2; se cancela.");
                 JSONObject input=quote.optJSONObject("input");
-                if(input!=null){
+                if(input!=null && fresh.optBoolean("isTokenApprovalApplicable",true)){
                     JSONObject check=new JSONObject();check.put("walletAddress",address);check.put("token",input.optString("token"));
                     check.put("amount",input.optString("amount"));check.put("chainId",chainId);
                     JSONObject approval=UniswapExecutionService.checkApproval(apiKey,check).optJSONObject("approval");
