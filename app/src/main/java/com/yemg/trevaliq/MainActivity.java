@@ -419,6 +419,8 @@ public class MainActivity extends Activity {
                         approvalRequest.put("includeGasInfo",true);
                         JSONObject approvalResponse=response.optBoolean("isTokenApprovalApplicable",true)
                             ?UniswapExecutionService.checkApproval(apiKey,approvalRequest):new JSONObject();
+                        if(approvalResponse.optJSONObject("cancel")!=null)
+                            throw new IllegalStateException("Este token requiere resetear una aprobación anterior. Ese flujo no está habilitado; no se enviará ninguna transacción.");
                         JSONObject approval=approvalResponse.optJSONObject("approval");
                         if(approval!=null && approval.length()>0){
                             String approvalSummary=describeExactApproval(approval,input.optString("token"),input.optString("amount"),chainId);
@@ -480,7 +482,9 @@ public class MainActivity extends Activity {
                 if(input!=null && fresh.optBoolean("isTokenApprovalApplicable",true)){
                     JSONObject check=new JSONObject();check.put("walletAddress",address);check.put("token",input.optString("token"));
                     check.put("amount",input.optString("amount"));check.put("chainId",chainId);
-                    JSONObject approval=UniswapExecutionService.checkApproval(apiKey,check).optJSONObject("approval");
+                    JSONObject approvalCheck=UniswapExecutionService.checkApproval(apiKey,check);
+                    if(approvalCheck.optJSONObject("cancel")!=null)throw new IllegalStateException("El token requiere resetear una aprobación anterior. Se cancela el swap.");
+                    JSONObject approval=approvalCheck.optJSONObject("approval");
                     if(approval!=null && approval.length()>0)throw new IllegalStateException("La aprobación todavía no aparece confirmada. No se enviará el swap.");
                 }
                 JSONObject body=new JSONObject();body.put("quote",quote);
