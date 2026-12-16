@@ -224,7 +224,7 @@ public class MainActivity extends Activity {
         content.addView(provider);
         EditText privateKey = field("Clave privada EVM (0x + 64 caracteres hex)");
         privateKey.setInputType(129);
-        EditText apiKeyName = field("Nombre API Key SoDEX (opcional; no es la dirección)");
+        EditText apiKeyName = field("Nombre API Key SoDEX (opcional; vacío = wallet maestra; si lo usas, la clave debe ser la de esa API Key)");
         content.addView(privateKey);
         content.addView(apiKeyName);
         EditText uniswapApiKey = field("Uniswap Developer API Key (solo para Uniswap)");
