@@ -292,6 +292,11 @@ public class MainActivity extends Activity {
             else if(selected==6) toast("En Uniswap no hay órdenes abiertas persistentes en el flujo AMM.");
             else showSoDexCancelDialog(selected,apiKeyName.getText().toString().trim());
         });
+        button("CONFIGURAR APALANCAMIENTO SoDEX PERPS",()->{
+            int selected=provider.getSelectedItemPosition();
+            if(selected==3||selected==5)showSoDexLeverageDialog(selected,apiKeyName.getText().toString().trim());
+            else toast("Selecciona SoDEX Perps Mainnet o Testnet.");
+        });
         button("ELIMINAR CLAVE LOCAL",()->new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Eliminar clave").setMessage("Se borrará la clave cifrada de este servicio del dispositivo.").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{LocalSecretVault.remove(MainActivity.this,"dex_signing_key_"+provider.getSelectedItemPosition());state.setText("Estado: clave eliminada");toast("Clave local eliminada.");}).show());
         content.addView(text("La orden solo se transmite después de una segunda confirmación. Comprueba siempre mercado, cantidad, precio, red y cuenta. No se realizan órdenes automáticas de prueba con fondos reales.",12,muted,false));
     }
@@ -320,6 +325,38 @@ public class MainActivity extends Activity {
                             if(key==null)throw new IllegalStateException("No hay clave guardada para esta red.");
                             JSONObject result=HyperliquidOrderService.submitLimitOrder(testnet,key,c,ai,sd.equals("buy"),sz,px,reduceOnly.isChecked(),String.valueOf(tif.getSelectedItem()),System.currentTimeMillis(),true);
                             runOnUiThread(()->renderJson("Respuesta Hyperliquid · "+(testnet?"Testnet":"Mainnet"),result));
+                        }catch(Exception ex){showError(ex);}
+                    })).show();
+            }).show();
+    }
+
+    private void showSoDexLeverageDialog(int providerIndex,String apiKeyName) {
+        boolean testnet=providerIndex==5;
+        EditText account=field("Account ID SoDEX");
+        EditText symbol=field("Símbolo, ej. BTC-USD");
+        EditText symbolId=field("Symbol ID");
+        EditText leverage=field("Apalancamiento entero (máximo según mercado)");
+        Spinner margin=spinner(new String[]{"ISOLATED","CROSS"});
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        form.addView(account);form.addView(symbol);form.addView(symbolId);form.addView(leverage);form.addView(margin);
+        new android.app.AlertDialog.Builder(this).setTitle("SoDEX Perps · Apalancamiento")
+            .setMessage("Cambiar margin mode puede ser rechazado si hay órdenes o posiciones abiertas. El exchange valida el máximo permitido.")
+            .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("CONTINUAR",(d,w)->{
+                long accountId,symbolIdValue;int lev;
+                try{accountId=Long.parseLong(account.getText().toString().trim());symbolIdValue=Long.parseLong(symbolId.getText().toString().trim());lev=Integer.parseInt(leverage.getText().toString().trim());if(accountId<=0||symbolIdValue<=0||lev<=0)throw new Exception();}
+                catch(Exception ex){toast("Account ID, Symbol ID y leverage deben ser enteros positivos.");return;}
+                String sym=symbol.getText().toString().trim();if(sym.isEmpty()){toast("Indica el símbolo del mercado.");return;}
+                String mode=margin.getSelectedItemPosition()==0?"ISOLATED":"CROSS";
+                new android.app.AlertDialog.Builder(this).setTitle("CONFIRMAR CAMBIO DE RIESGO")
+                    .setMessage("Mercado: "+sym+"\nLeverage: "+lev+"x\nMargin mode: "+mode+"\nRed: "+(testnet?"TESTNET":"MAINNET"))
+                    .setNegativeButton("No cambiar",null).setPositiveButton("FIRMAR Y CAMBIAR",(dd,ww)->io.execute(()->{
+                        try{
+                            String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+providerIndex);
+                            if(key==null)throw new IllegalStateException("No hay clave guardada para SoDEX Perps.");
+                            JSONObject params=new JSONObject();params.put("accountID",accountId);params.put("symbolID",symbolIdValue);
+                            params.put("leverage",lev);params.put("marginMode",mode.equals("ISOLATED")?1:2);
+                            JSONObject result=SoDexTradingService.submitOrder("perps",testnet,apiKeyName,key,"updateLeverage",params);
+                            runOnUiThread(()->renderJson("Cambio de apalancamiento SoDEX",result));
                         }catch(Exception ex){showError(ex);}
                     })).show();
             }).show();
