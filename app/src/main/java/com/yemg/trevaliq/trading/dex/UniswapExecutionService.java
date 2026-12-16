@@ -43,6 +43,10 @@ public final class UniswapExecutionService {
         return postApi(apiKey, "/swap", swapRequest);
     }
 
+    public static JSONObject checkApproval(String apiKey, JSONObject approvalRequest) throws Exception {
+        return postApi(apiKey, "/check_approval", approvalRequest);
+    }
+
     private static JSONObject postApi(String apiKey, String endpoint, JSONObject body) throws Exception {
         if (apiKey == null || apiKey.trim().isEmpty()) throw new IllegalArgumentException("Uniswap API Key obligatoria");
         HttpURLConnection connection = (HttpURLConnection) new URL(API + endpoint).openConnection();
@@ -74,44 +78,71 @@ public final class UniswapExecutionService {
      * Caller MUST show to, value, chainId and a decoded/understood action to the user
      * and obtain an explicit final confirmation before calling this method.
      */
-    public static String broadcast(String privateKey, String rpcUrl, JSONObject transaction) throws Exception {
-        if (privateKey == null || privateKey.trim().isEmpty()) throw new IllegalArgumentException("Clave privada requerida");
+    public static String broadcast(String privateKey, String rpcUrl, JSONObject transaction,
+            boolean userConfirmed) throws Exception {
+        if (!userConfirmed) throw new SecurityException("La transacción requiere confirmación explícita.");
+        if (privateKey == null || !privateKey.trim().matches("(?i)(0x)?[0-9a-f]{64}"))
+            throw new IllegalArgumentException("Clave privada EVM inválida");
         if (rpcUrl == null || !(rpcUrl.startsWith("https://") || rpcUrl.startsWith("http://")))
             throw new IllegalArgumentException("RPC URL no válida");
+        if (transaction == null) throw new IllegalArgumentException("Transacción requerida");
 
         Credentials credentials = Credentials.create(privateKey.trim());
         String from = transaction.optString("from", "");
-        if (!from.isEmpty() && !from.equalsIgnoreCase(credentials.getAddress()))
-            throw new IllegalArgumentException("La dirección de la transacción no coincide con la wallet seleccionada");
+        if (!from.matches("(?i)0x[0-9a-f]{40}") || !from.equalsIgnoreCase(credentials.getAddress()))
+            throw new IllegalArgumentException("La dirección from no coincide con la wallet seleccionada");
 
         BigInteger chainId = requiredHexOrDecimal(transaction, "chainId");
-        BigInteger nonce = optionalHexOrDecimal(transaction, "nonce", null);
         BigInteger gasLimit = requiredHexOrDecimal(transaction, "gasLimit");
         BigInteger value = optionalHexOrDecimal(transaction, "value", BigInteger.ZERO);
+        BigInteger nonce = optionalHexOrDecimal(transaction, "nonce", null);
         String to = transaction.optString("to", "");
-        String data = transaction.optString("data", "0x");
+        String data = transaction.optString("data", "");
+        if (!to.matches("(?i)0x[0-9a-f]{40}"))
+            throw new IllegalArgumentException("Destino de contrato inválido");
+        if (!data.matches("(?i)0x[0-9a-f]+") || data.length() < 4 || (data.length() & 1) != 0)
+            throw new IllegalArgumentException("Calldata ausente o inválido; se cancela para proteger los fondos");
+        if (chainId.signum() <= 0 || chainId.bitLength() > 63 || gasLimit.signum() <= 0 || value.signum() < 0)
+            throw new IllegalArgumentException("ChainId, gasLimit o value fuera de rango");
+
         BigInteger gasPrice = optionalHexOrDecimal(transaction, "gasPrice", null);
         BigInteger maxFee = optionalHexOrDecimal(transaction, "maxFeePerGas", null);
         BigInteger priorityFee = optionalHexOrDecimal(transaction, "maxPriorityFeePerGas", null);
+        boolean eip1559 = maxFee != null || priorityFee != null;
+        if (eip1559 && (maxFee == null || priorityFee == null || maxFee.signum() <= 0
+                || priorityFee.signum() < 0 || priorityFee.compareTo(maxFee) > 0))
+            throw new IllegalArgumentException("Parámetros EIP-1559 incompletos o inválidos");
+        if (!eip1559 && (gasPrice == null || gasPrice.signum() <= 0))
+            throw new IllegalArgumentException("La transacción necesita gasPrice o tarifas EIP-1559");
 
-        RawTransaction raw;
-        if (maxFee != null && priorityFee != null) {
-            // Use legacy transaction encoding at maxFee as compatible fallback with web3j 4.12.3.
-            // This avoids unsupported EIP-1559 overload in this pinned library version.
-            raw = RawTransaction.createTransaction(nonce, maxFee, gasLimit, to, value, data);
-        } else if (gasPrice != null) {
-            raw = RawTransaction.createTransaction(nonce, gasPrice, gasLimit, to, value, data);
-        } else {
-            throw new IllegalArgumentException("La transacción necesita gasPrice o maxFeePerGas/maxPriorityFeePerGas");
-        }
-
-        byte[] signed = TransactionEncoder.signMessage(raw, chainId.longValue(), credentials);
-        String signedHex = Numeric.toHexString(signed);
         Web3j web3 = Web3j.build(new HttpService(rpcUrl));
         try {
-            EthSendTransaction response = web3.ethSendRawTransaction(signedHex).send();
-            if (response.hasError()) throw new IllegalStateException("RPC rechazó la transacción: " + response.getError().getMessage());
-            return response.getTransactionHash();
+            BigInteger rpcChainId = web3.ethChainId().send().getChainId();
+            if (!chainId.equals(rpcChainId))
+                throw new IllegalArgumentException("La red RPC no coincide con chainId de la transacción");
+            if (nonce == null) {
+                EthGetTransactionCount count = web3.ethGetTransactionCount(
+                        credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
+                nonce = count.getTransactionCount();
+            }
+            if (nonce.signum() < 0) throw new IllegalArgumentException("Nonce inválido");
+
+            RawTransaction raw;
+            if (eip1559) {
+                raw = RawTransaction.createTransaction(chainId.longValue(), nonce, gasLimit,
+                        to, value, data, priorityFee, maxFee);
+            } else {
+                raw = RawTransaction.createTransaction(nonce, gasPrice, gasLimit, to, value, data);
+            }
+
+            byte[] signed = TransactionEncoder.signMessage(raw, credentials);
+            EthSendTransaction response = web3.ethSendRawTransaction(Numeric.toHexString(signed)).send();
+            if (response.hasError())
+                throw new IllegalStateException("RPC rechazó la transacción: " + response.getError().getMessage());
+            String txHash = response.getTransactionHash();
+            if (txHash == null || !txHash.matches("(?i)0x[0-9a-f]{64}"))
+                throw new IllegalStateException("El RPC no devolvió un hash de transacción válido");
+            return txHash;
         } finally {
             web3.shutdown();
         }
