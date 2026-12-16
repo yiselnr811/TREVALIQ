@@ -446,7 +446,11 @@ public class MainActivity extends Activity {
         String data=tx.optString("data","");String to=tx.optString("to","");
         if(!to.matches("(?i)0x[0-9a-f]{40}")||!to.equalsIgnoreCase(expectedToken))
             throw new IllegalStateException("El contrato de aprobación no coincide con el token cotizado. Se cancela.");
-        if(tx.optInt("chainId",expectedChainId)!=expectedChainId||!"0".equals(tx.optString("value","0")))
+        String nativeValue=tx.optString("value","0");
+        java.math.BigInteger nativeAmount;
+        try{nativeAmount=new java.math.BigInteger(nativeValue.startsWith("0x")?nativeValue.substring(2):nativeValue,nativeValue.startsWith("0x")?16:10);}
+        catch(Exception ex){throw new IllegalStateException("Valor nativo de aprobación inválido.");}
+        if(tx.optInt("chainId",expectedChainId)!=expectedChainId||nativeAmount.signum()!=0)
             throw new IllegalStateException("La aprobación contiene una red o un valor nativo inesperado. Se cancela.");
         if(!data.matches("(?i)0x095ea7b3[0-9a-f]{128}"))
             throw new IllegalStateException("La aprobación no es un ERC-20 approve(address,uint256) estándar. Se cancela por seguridad.");
