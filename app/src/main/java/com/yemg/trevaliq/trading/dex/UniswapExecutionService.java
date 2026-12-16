@@ -7,6 +7,8 @@ import org.web3j.crypto.TransactionEncoder;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.methods.response.EthGetTransactionCount;
+import org.web3j.protocol.core.methods.response.EthEstimateGas;
+import org.web3j.protocol.core.methods.request.Transaction;
 import org.web3j.protocol.core.methods.response.EthSendTransaction;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.protocol.http.HttpService;
@@ -95,7 +97,7 @@ public final class UniswapExecutionService {
             throw new IllegalArgumentException("La dirección from no coincide con la wallet seleccionada");
 
         BigInteger chainId = requiredHexOrDecimal(transaction, "chainId");
-        BigInteger gasLimit = requiredHexOrDecimal(transaction, "gasLimit");
+        BigInteger gasLimit = optionalHexOrDecimal(transaction, "gasLimit", null);
         BigInteger value = optionalHexOrDecimal(transaction, "value", BigInteger.ZERO);
         BigInteger nonce = optionalHexOrDecimal(transaction, "nonce", null);
         String to = transaction.optString("to", "");
@@ -128,6 +130,14 @@ public final class UniswapExecutionService {
                 nonce = count.getTransactionCount();
             }
             if (nonce.signum() < 0) throw new IllegalArgumentException("Nonce inválido");
+            if (gasLimit == null) {
+                Transaction estimateRequest = new Transaction(credentials.getAddress(), nonce, gasPrice,
+                        null, to, value, data);
+                EthEstimateGas estimate = web3.ethEstimateGas(estimateRequest).send();
+                if (estimate.hasError() || estimate.getAmountUsed() == null || estimate.getAmountUsed().signum() <= 0)
+                    throw new IllegalStateException("No se pudo estimar el gas de la transacción.");
+                gasLimit = estimate.getAmountUsed().multiply(BigInteger.valueOf(120)).divide(BigInteger.valueOf(100));
+            }
 
             RawTransaction raw;
             if (eip1559) {
