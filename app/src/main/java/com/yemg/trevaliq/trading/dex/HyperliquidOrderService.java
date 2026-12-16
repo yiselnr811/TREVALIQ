@@ -5,6 +5,7 @@ import org.json.JSONObject;
 import org.msgpack.core.MessagePack;
 import org.msgpack.core.MessageBufferPacker;
 import org.web3j.crypto.ECKeyPair;
+import org.web3j.crypto.Keys;
 import org.web3j.crypto.Hash;
 import org.web3j.crypto.Sign;
 import org.web3j.utils.Numeric;
@@ -139,6 +140,13 @@ public final class HyperliquidOrderService {
         JSONObject result=text.length()==0?new JSONObject():new JSONObject(text.toString());
         if(code<200||code>=300)throw new IOException("Hyperliquid HTTP "+code+": "+result.optString("message",text.toString()));
         return result;
+    }
+
+    public static String addressFromPrivateKey(String privateKeyHex) {
+        if (privateKeyHex == null || !privateKeyHex.matches("(?i)(0x)?[0-9a-f]{64}"))
+            throw new IllegalArgumentException("Clave privada EVM inválida");
+        String key = privateKeyHex.startsWith("0x") ? privateKeyHex.substring(2) : privateKeyHex;
+        return "0x" + Keys.getAddress(ECKeyPair.create(new BigInteger(key, 16)));
     }
 
     private static void requirePositiveDecimal(String value,String label) {
