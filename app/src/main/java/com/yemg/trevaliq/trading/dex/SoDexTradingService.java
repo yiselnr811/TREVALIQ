@@ -29,7 +29,7 @@ public final class SoDexTradingService {
             throw new IllegalArgumentException("Producto SoDEX debe ser spot o perps");
         if (privateKeyHex == null || !privateKeyHex.matches("(?i)(0x)?[0-9a-f]{64}"))
             throw new IllegalArgumentException("Clave privada EVM inválida");
-        if (actionType == null || !actionType.matches("newOrder|cancelOrder"))
+        if (actionType == null || !actionType.matches("newOrder|cancelOrder|updateLeverage"))
             throw new IllegalArgumentException("Acción no soportada");
         if (params == null) throw new IllegalArgumentException("Parámetros de orden requeridos");
 
@@ -60,9 +60,12 @@ public final class SoDexTradingService {
                 + Numeric.toHexStringNoPrefix(sig.getS()) + String.format("%02x",v & 0xff);
 
         String base = testnet ? "https://testnet-gw.sodex.dev/api/v1/" : "https://mainnet-gw.sodex.dev/api/v1/";
-        String path = "spot".equals(product) ? "spot/trade/orders/batch" : "perps/trade/orders";
+        if ("updateLeverage".equals(actionType) && !"perps".equals(product))
+            throw new IllegalArgumentException("El apalancamiento solo está disponible en SoDEX Perps");
+        String path = "updateLeverage".equals(actionType) ? "perps/trade/leverage"
+                : ("spot".equals(product) ? "spot/trade/orders/batch" : "perps/trade/orders");
         HttpURLConnection c=(HttpURLConnection)new URL(base+path).openConnection();
-        c.setRequestMethod("newOrder".equals(actionType) ? "POST" : "DELETE");
+        c.setRequestMethod("cancelOrder".equals(actionType) ? "DELETE" : "POST");
         c.setConnectTimeout(20000); c.setReadTimeout(30000); c.setDoOutput(true);
         c.setRequestProperty("Content-Type","application/json");
         c.setRequestProperty("Accept","application/json");
