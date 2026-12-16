@@ -228,6 +228,7 @@ public class MainActivity extends Activity {
         content.addView(privateKey);
         content.addView(apiKeyName);
         EditText uniswapApiKey = field("Uniswap Developer API Key (solo para Uniswap)");
+        uniswapApiKey.setInputType(129);
         EditText uniswapRpc = field("RPC HTTPS de la red EVM (solo para Uniswap)");
         content.addView(uniswapApiKey); content.addView(uniswapRpc);
         TextView state = text("Estado: no consultado",13,muted,false); content.addView(state);
