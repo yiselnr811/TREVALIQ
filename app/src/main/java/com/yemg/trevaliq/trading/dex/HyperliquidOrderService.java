@@ -88,6 +88,46 @@ public final class HyperliquidOrderService {
         return postJson(endpoint, request);
     }
 
+    /** Cancels one open order by its exchange order ID after explicit confirmation. */
+    public static JSONObject cancelOrder(boolean testnet, String privateKeyHex, int assetIndex,
+            long orderId, long nonce, boolean userConfirmed) throws Exception {
+        if (!userConfirmed) throw new SecurityException("La cancelación requiere confirmación explícita.");
+        if (privateKeyHex == null || !privateKeyHex.matches("(?i)(0x)?[0-9a-f]{64}"))
+            throw new IllegalArgumentException("Clave privada EVM inválida");
+        if (assetIndex < 0 || orderId <= 0 || nonce <= 0)
+            throw new IllegalArgumentException("Activo, orderId o nonce inválido");
+        JSONObject cancel = new JSONObject(); cancel.put("a", assetIndex); cancel.put("o", orderId);
+        JSONArray cancels = new JSONArray(); cancels.put(cancel);
+        JSONObject action = new JSONObject(); action.put("type", "cancel"); action.put("cancels", cancels);
+        byte[] packed;
+        try (MessageBufferPacker p = MessagePack.newDefaultBufferPacker()) {
+            p.packMapHeader(2);
+            p.packString("type"); p.packString("cancel");
+            p.packString("cancels"); p.packArrayHeader(1);
+            p.packMapHeader(2);
+            p.packString("a"); p.packInt(assetIndex);
+            p.packString("o"); p.packLong(orderId);
+            packed = p.toByteArray();
+        }
+        byte[] nonceBytes = new byte[8];
+        long n = nonce;
+        for (int i=7;i>=0;i--) { nonceBytes[i]=(byte)(n & 0xff); n >>>= 8; }
+        byte[] connectionId = Hash.sha3(concat(packed, nonceBytes, new byte[]{0x00}));
+        byte[] digest = agentDigest(testnet ? "b" : "a", connectionId);
+        String key = privateKeyHex.startsWith("0x") ? privateKeyHex.substring(2) : privateKeyHex;
+        ECKeyPair pair = ECKeyPair.create(new BigInteger(key, 16));
+        Sign.SignatureData sig = Sign.signMessage(digest, pair, false);
+        JSONObject signature = new JSONObject();
+        signature.put("r", Numeric.toHexString(sig.getR()));
+        signature.put("s", Numeric.toHexString(sig.getS()));
+        int v = sig.getV()[0] & 0xff; if (v < 27) v += 27;
+        signature.put("v", v);
+        JSONObject request = new JSONObject(); request.put("action", action);
+        request.put("nonce", nonce); request.put("signature", signature);
+        String endpoint = testnet ? "https://api.hyperliquid-testnet.xyz/exchange" : "https://api.hyperliquid.xyz/exchange";
+        return postJson(endpoint, request);
+    }
+
     /** Returns the EIP-712 Agent digest for an action hash, exposed for offline test vectors. */
     public static byte[] agentDigest(String source, byte[] connectionId) {
         if (!("a".equals(source) || "b".equals(source)) || connectionId == null || connectionId.length != 32)
@@ -139,6 +179,8 @@ public final class HyperliquidOrderService {
         c.disconnect();
         JSONObject result=text.length()==0?new JSONObject():new JSONObject(text.toString());
         if(code<200||code>=300)throw new IOException("Hyperliquid HTTP "+code+": "+result.optString("message",text.toString()));
+        if ("err".equalsIgnoreCase(result.optString("status")))
+            throw new IOException("Hyperliquid rechazó la acción: "+result.optString("response",result.toString()));
         return result;
     }
 
