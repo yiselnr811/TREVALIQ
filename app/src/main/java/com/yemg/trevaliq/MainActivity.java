@@ -421,7 +421,7 @@ public class MainActivity extends Activity {
                             ?UniswapExecutionService.checkApproval(apiKey,approvalRequest):new JSONObject();
                         JSONObject approval=approvalResponse.optJSONObject("approval");
                         if(approval!=null && approval.length()>0){
-                            String approvalSummary=describeExactApproval(approval);
+                            String approvalSummary=describeExactApproval(approval,input.optString("token"),input.optString("amount"),chainId);
                             runOnUiThread(()->new android.app.AlertDialog.Builder(MainActivity.this)
                                 .setTitle("Aprobación ERC-20 requerida")
                                 .setMessage(approvalSummary+"\nSe enviará solo la aprobación exacta indicada por Uniswap. No se permiten autorizaciones ilimitadas.")
@@ -442,8 +442,12 @@ public class MainActivity extends Activity {
             }).show();
     }
 
-    private String describeExactApproval(JSONObject tx) {
-        String data=tx.optString("data","");String to=tx.optString("to","No disponible");
+    private String describeExactApproval(JSONObject tx,String expectedToken,String expectedAmount,int expectedChainId) {
+        String data=tx.optString("data","");String to=tx.optString("to","");
+        if(!to.matches("(?i)0x[0-9a-f]{40}")||!to.equalsIgnoreCase(expectedToken))
+            throw new IllegalStateException("El contrato de aprobación no coincide con el token cotizado. Se cancela.");
+        if(tx.optInt("chainId",expectedChainId)!=expectedChainId||!"0".equals(tx.optString("value","0")))
+            throw new IllegalStateException("La aprobación contiene una red o un valor nativo inesperado. Se cancela.");
         if(!data.matches("(?i)0x095ea7b3[0-9a-f]{128}"))
             throw new IllegalStateException("La aprobación no es un ERC-20 approve(address,uint256) estándar. Se cancela por seguridad.");
         String spender="0x"+data.substring(34,74);
@@ -451,6 +455,9 @@ public class MainActivity extends Activity {
         java.math.BigInteger allowance=new java.math.BigInteger(rawAmount,16);
         if(allowance.equals(java.math.BigInteger.ONE.shiftLeft(256).subtract(java.math.BigInteger.ONE)))
             throw new IllegalStateException("Uniswap solicita aprobación ilimitada. Se cancela; no se conceden allowances ilimitadas.");
+        java.math.BigInteger required=new java.math.BigInteger(expectedAmount);
+        if(!allowance.equals(required))
+            throw new IllegalStateException("La allowance no coincide exactamente con la cantidad cotizada. Se cancela.");
         return "Contrato token: "+to+"\nSpender autorizado: "+spender+"\nAllowance exacta (unidades mínimas): "+allowance;
     }
 
