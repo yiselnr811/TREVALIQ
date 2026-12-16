@@ -57,7 +57,7 @@ export class HyperliquidReadService {
       const index = universe.findIndex((a: any) => a.name === coin);
       const ctx = index >= 0 ? contexts[index] : undefined;
       return {
-        symbol: coin, mid: Number(raw),
+        symbol: coin, assetIndex: index, mid: Number(raw),
         markPrice: Number(ctx?.markPx ?? raw),
         oraclePrice: Number(ctx?.oraclePx ?? 0),
         funding: Number(ctx?.funding ?? 0),
