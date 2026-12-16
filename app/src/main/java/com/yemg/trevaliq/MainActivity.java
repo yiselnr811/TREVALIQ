@@ -10,6 +10,7 @@ import android.widget.*;
 import com.yemg.trevaliq.security.LocalSecretVault;
 import com.yemg.trevaliq.trading.dex.HyperliquidOrderService;
 import com.yemg.trevaliq.trading.dex.SoDexTradingService;
+import com.yemg.trevaliq.trading.dex.UniswapExecutionService;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
@@ -219,14 +220,23 @@ public class MainActivity extends Activity {
     private void secureTradingKeysPage() {
         content.addView(text("Trading DEX · custodia local",23,white,true));
         content.addView(text("Las claves se cifran con AES-GCM y Android Keystore. Hyperliquid firma localmente. SoDEX usa EIP-712 local; la clave API es opcional si firmas directamente con la wallet maestra.",13,muted,false));
-        Spinner provider = spinner(new String[]{"Hyperliquid Mainnet","Hyperliquid Testnet","SoDEX Spot Mainnet","SoDEX Perps Mainnet","SoDEX Spot Testnet","SoDEX Perps Testnet"});
+        Spinner provider = spinner(new String[]{"Hyperliquid Mainnet","Hyperliquid Testnet","SoDEX Spot Mainnet","SoDEX Perps Mainnet","SoDEX Spot Testnet","SoDEX Perps Testnet","Uniswap EVM"});
         content.addView(provider);
         EditText privateKey = field("Clave privada EVM (0x + 64 caracteres hex)");
         privateKey.setInputType(129);
         EditText apiKeyName = field("Nombre API Key SoDEX (opcional; no es la dirección)");
         content.addView(privateKey);
         content.addView(apiKeyName);
+        EditText uniswapApiKey = field("Uniswap Developer API Key (solo para Uniswap)");
+        EditText uniswapRpc = field("RPC HTTPS de la red EVM (solo para Uniswap)");
+        content.addView(uniswapApiKey); content.addView(uniswapRpc);
         TextView state = text("Estado: no consultado",13,muted,false); content.addView(state);
+        button("GUARDAR API KEY Y RPC UNISWAP",()->{
+            String apiKey=uniswapApiKey.getText().toString().trim(), rpc=uniswapRpc.getText().toString().trim();
+            if(!apiKey.isEmpty()){try{LocalSecretVault.put(MainActivity.this,"uniswap_api_key",apiKey);uniswapApiKey.setText("");}catch(Exception e){showError(e);return;}}
+            if(!rpc.isEmpty()){if(!rpc.startsWith("https://")){toast("Usa un RPC HTTPS.");return;}try{LocalSecretVault.put(MainActivity.this,"uniswap_rpc_url",rpc);uniswapRpc.setText("");}catch(Exception e){showError(e);return;}}
+            toast("Credenciales Uniswap guardadas localmente.");
+        });
         button("GUARDAR CLAVE CIFRADA",()->{
             String secret=privateKey.getText().toString().trim();
             if(!secret.matches("(?i)(0x)?[0-9a-f]{64}")){toast("Formato inválido: se requiere clave EVM de 32 bytes.");return;}
@@ -271,6 +281,7 @@ public class MainActivity extends Activity {
         button("PREPARAR ORDEN",()->{
             int selected=provider.getSelectedItemPosition();
             if(selected<=1) showHyperliquidOrderDialog(selected);
+            else if(selected==6) showUniswapSwapDialog();
             else showSoDexOrderDialog(selected,apiKeyName.getText().toString().trim());
         });
         button("ELIMINAR CLAVE LOCAL",()->new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Eliminar clave").setMessage("Se borrará la clave cifrada de este servicio del dispositivo.").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{LocalSecretVault.remove(MainActivity.this,"dex_signing_key_"+provider.getSelectedItemPosition());state.setText("Estado: clave eliminada");toast("Clave local eliminada.");}).show());
@@ -304,6 +315,125 @@ public class MainActivity extends Activity {
                         }catch(Exception ex){showError(ex);}
                     })).show();
             }).show();
+    }
+
+    private void showUniswapSwapDialog() {
+        EditText chain=field("Chain ID (1 Ethereum, 56 BNB, 8453 Base, 42161 Arbitrum)");
+        EditText tokenIn=field("Token de entrada (contrato ERC-20 o address nativa 0x000...000)");
+        EditText tokenOut=field("Token de salida (contrato ERC-20)");
+        EditText amount=field("Cantidad EXACT_INPUT en unidades mínimas del token");
+        EditText slippage=field("Slippage % (ej. 0.5)");slippage.setText("0.5");
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        form.addView(chain);form.addView(tokenIn);form.addView(tokenOut);form.addView(amount);form.addView(slippage);
+        new android.app.AlertDialog.Builder(this).setTitle("Uniswap · Swap EVM")
+            .setMessage("La API cotiza; TREVALIQ firma y transmite localmente. Solo rutas CLASSIC/WRAP/UNWRAP. Las rutas UniswapX, bridge y multi-chain se rechazan por seguridad.")
+            .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("OBTENER COTIZACIÓN",(d,w)->{
+                int chainId;try{chainId=Integer.parseInt(chain.getText().toString().trim());if(chainId<=0)throw new Exception();}catch(Exception ex){toast("Chain ID inválido.");return;}
+                String tin=tokenIn.getText().toString().trim(),tout=tokenOut.getText().toString().trim(),amt=amount.getText().toString().trim();
+                double slip;try{slip=Double.parseDouble(slippage.getText().toString().trim());if(slip<=0||slip>5)throw new Exception();}catch(Exception ex){toast("Slippage debe ser mayor que 0 y máximo 5%.");return;}
+                if(!tin.matches("(?i)0x[0-9a-f]{40}")||!tout.matches("(?i)0x[0-9a-f]{40}")||!amt.matches("[0-9]+")){toast("Direcciones de tokens o cantidad inválidas.");return;}
+                io.execute(()->{
+                    try{
+                        String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_6");
+                        String apiKey=LocalSecretVault.get(MainActivity.this,"uniswap_api_key");
+                        String rpc=LocalSecretVault.get(MainActivity.this,"uniswap_rpc_url");
+                        if(key==null||apiKey==null||rpc==null)throw new IllegalStateException("Guarda primero la clave EVM, API Key de Uniswap y RPC HTTPS.");
+                        String address=UniswapExecutionService.addressFromPrivateKey(key);
+                        JSONObject request=new JSONObject();request.put("tokenIn",tin);request.put("tokenOut",tout);
+                        request.put("tokenInChainId",chainId);request.put("tokenOutChainId",chainId);
+                        request.put("type","EXACT_INPUT");request.put("amount",amt);request.put("swapper",address);
+                        request.put("slippageTolerance",slip);
+                        JSONObject response=UniswapExecutionService.postQuote(apiKey,request);
+                        JSONObject quote=response.optJSONObject("quote");
+                        if(quote==null)throw new IllegalStateException("Uniswap no devolvió una cotización válida: "+response);
+                        String routing=response.optString("routing","");
+                        if(!("CLASSIC".equals(routing)||"WRAP".equals(routing)||"UNWRAP".equals(routing)))
+                            throw new IllegalStateException("Ruta "+routing+" no habilitada en esta integración. No se envió ninguna transacción.");
+                        if(response.opt("permitData")!=null && response.opt("permitData")!=JSONObject.NULL)
+                            throw new IllegalStateException("La cotización requiere Permit2. Se cancela: esta versión solo acepta flujo de aprobación ERC-20 directa.");
+                        JSONObject input=quote.optJSONObject("input");
+                        if(input==null)throw new IllegalStateException("La cotización no contiene el token/importe de entrada.");
+                        JSONObject approvalRequest=new JSONObject();
+                        approvalRequest.put("walletAddress",address);approvalRequest.put("token",input.optString("token",tin));
+                        approvalRequest.put("amount",input.optString("amount",amt));approvalRequest.put("chainId",chainId);
+                        approvalRequest.put("includeGasInfo",true);
+                        JSONObject approvalResponse=UniswapExecutionService.checkApproval(apiKey,approvalRequest);
+                        JSONObject approval=approvalResponse.optJSONObject("approval");
+                        if(approval!=null && approval.length()>0){
+                            String approvalSummary=describeExactApproval(approval);
+                            runOnUiThread(()->new android.app.AlertDialog.Builder(MainActivity.this)
+                                .setTitle("Aprobación ERC-20 requerida")
+                                .setMessage(approvalSummary+"\nSe enviará solo la aprobación exacta indicada por Uniswap. No se permiten autorizaciones ilimitadas.")
+                                .setNegativeButton("Cancelar",null).setPositiveButton("APROBAR TOKEN",(ad,aw)->io.execute(()->{
+                                    try{
+                                        String tx=UniswapExecutionService.broadcast(key,rpc,approval,true);
+                                        org.web3j.protocol.core.methods.response.TransactionReceipt receipt=UniswapExecutionService.waitForReceipt(rpc,tx,180);
+                                        runOnUiThread(()->toast("Aprobación confirmada: "+receipt.getTransactionHash()));
+                                        requestAndConfirmUniswapSwap(apiKey,rpc,key,address,chainId,request);
+                                    }catch(Exception ex){showError(ex);}
+                                })).show());
+                        }else{
+                            requestAndConfirmUniswapSwap(apiKey,rpc,key,address,chainId,request);
+                        }
+                        runOnUiThread(()->renderJson("Cotización Uniswap · "+routing,response));
+                    }catch(Exception ex){showError(ex);}
+                });
+            }).show();
+    }
+
+    private String describeExactApproval(JSONObject tx) {
+        String data=tx.optString("data","");String to=tx.optString("to","No disponible");
+        if(!data.matches("(?i)0x095ea7b3[0-9a-f]{128}"))
+            throw new IllegalStateException("La aprobación no es un ERC-20 approve(address,uint256) estándar. Se cancela por seguridad.");
+        String spender="0x"+data.substring(34,74);
+        String rawAmount=data.substring(74,138);
+        java.math.BigInteger allowance=new java.math.BigInteger(rawAmount,16);
+        if(allowance.equals(java.math.BigInteger.ONE.shiftLeft(256).subtract(java.math.BigInteger.ONE)))
+            throw new IllegalStateException("Uniswap solicita aprobación ilimitada. Se cancela; no se conceden allowances ilimitadas.");
+        return "Contrato token: "+to+"\nSpender autorizado: "+spender+"\nAllowance exacta (unidades mínimas): "+allowance;
+    }
+
+    private void requestAndConfirmUniswapSwap(String apiKey,String rpc,String key,String address,int chainId,JSONObject quoteRequest) {
+        io.execute(()->{
+            try{
+                JSONObject fresh=UniswapExecutionService.postQuote(apiKey,quoteRequest);
+                JSONObject quote=fresh.optJSONObject("quote");
+                if(quote==null)throw new IllegalStateException("No se pudo renovar la cotización.");
+                String routing=fresh.optString("routing","");
+                if(!("CLASSIC".equals(routing)||"WRAP".equals(routing)||"UNWRAP".equals(routing)))
+                    throw new IllegalStateException("La ruta cambió a "+routing+". No se enviará.");
+                if(fresh.opt("permitData")!=null && fresh.opt("permitData")!=JSONObject.NULL)
+                    throw new IllegalStateException("La cotización renovada requiere Permit2; se cancela.");
+                JSONObject input=quote.optJSONObject("input");
+                if(input!=null){
+                    JSONObject check=new JSONObject();check.put("walletAddress",address);check.put("token",input.optString("token"));
+                    check.put("amount",input.optString("amount"));check.put("chainId",chainId);
+                    JSONObject approval=UniswapExecutionService.checkApproval(apiKey,check).optJSONObject("approval");
+                    if(approval!=null && approval.length()>0)throw new IllegalStateException("La aprobación todavía no aparece confirmada. No se enviará el swap.");
+                }
+                JSONObject body=new JSONObject();body.put("quote",quote);
+                JSONObject swapResponse=UniswapExecutionService.postSwap(apiKey,body);
+                JSONObject swap=swapResponse.optJSONObject("swap");
+                if(swap==null)throw new IllegalStateException("Uniswap no devolvió transacción swap.");
+                if(!address.equalsIgnoreCase(swap.optString("from",""))||swap.optInt("chainId",chainId)!=chainId)
+                    throw new IllegalStateException("La transacción no coincide con la wallet o red elegida.");
+                String data=swap.optString("data","");
+                if(!data.matches("(?i)0x[0-9a-f]+")||data.length()<4)
+                    throw new IllegalStateException("Calldata vacía o inválida; swap cancelado.");
+                String summary="Red: "+chainId+"\nDesde: "+swap.optString("from")+"\nContrato: "+swap.optString("to")
+                    +"\nValor nativo (wei): "+swap.optString("value","0")+"\nGas: "+swap.optString("gasLimit","estimación API no disponible")
+                    +"\nCalldata: "+((data.length()-2)/2)+" bytes\nRuta: "+routing;
+                runOnUiThread(()->new android.app.AlertDialog.Builder(MainActivity.this).setTitle("CONFIRMAR SWAP REAL")
+                    .setMessage(summary+"\nComprueba token, importe, salida y slippage en la cotización anterior. Esta operación gastará fondos reales.")
+                    .setNegativeButton("NO ENVIAR",null).setPositiveButton("FIRMAR Y TRANSMITIR",(d,w)->io.execute(()->{
+                        try{
+                            String txHash=UniswapExecutionService.broadcast(key,rpc,swap,true);
+                            org.web3j.protocol.core.methods.response.TransactionReceipt receipt=UniswapExecutionService.waitForReceipt(rpc,txHash,180);
+                            runOnUiThread(()->{card("Swap confirmado en blockchain",receipt.getTransactionHash());toast("Swap confirmado.");});
+                        }catch(Exception ex){showError(ex);}
+                    })).show());
+            }catch(Exception ex){showError(ex);}
+        });
     }
 
     private void showSoDexOrderDialog(int providerIndex,String apiKeyName) {
