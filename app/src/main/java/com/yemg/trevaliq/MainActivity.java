@@ -443,6 +443,7 @@ public class MainActivity extends Activity {
                         JSONObject response=UniswapExecutionService.postQuote(apiKey,request);
                         JSONObject quote=response.optJSONObject("quote");
                         if(quote==null)throw new IllegalStateException("Uniswap no devolvió una cotización válida: "+response);
+                        validateUniswapQuote(quote,request);
                         String routing=response.optString("routing","");
                         if(!"CLASSIC".equals(routing))
                             throw new IllegalStateException("Ruta "+routing+" no habilitada en esta integración. No se envió ninguna transacción.");
@@ -481,6 +482,21 @@ public class MainActivity extends Activity {
             }).show();
     }
 
+    private void validateUniswapQuote(JSONObject quote,JSONObject request) {
+        JSONObject input=quote.optJSONObject("input"),output=quote.optJSONObject("output");
+        if(input==null||output==null)throw new IllegalStateException("La cotización no contiene entrada y salida verificables.");
+        if(!request.optString("tokenIn").equalsIgnoreCase(input.optString("token"))
+                ||!request.optString("tokenOut").equalsIgnoreCase(output.optString("token"))
+                ||!request.optString("amount").equals(input.optString("amount")))
+            throw new IllegalStateException("Los tokens o la cantidad de la cotización no coinciden con la solicitud.");
+        try {
+            if(new java.math.BigInteger(output.optString("minimumAmount","0")).signum()<=0)
+                throw new IllegalStateException("La salida mínima cotizada no es positiva.");
+        } catch(NumberFormatException ex) {
+            throw new IllegalStateException("La salida mínima de Uniswap no es válida.");
+        }
+    }
+
     private String describeExactApproval(JSONObject tx,String expectedToken,String expectedAmount,int expectedChainId) {
         String data=tx.optString("data","");String to=tx.optString("to","");
         if(!to.matches("(?i)0x[0-9a-f]{40}")||!to.equalsIgnoreCase(expectedToken))
@@ -512,6 +528,7 @@ public class MainActivity extends Activity {
                 JSONObject fresh=UniswapExecutionService.postQuote(apiKey,quoteRequest);
                 JSONObject quote=fresh.optJSONObject("quote");
                 if(quote==null)throw new IllegalStateException("No se pudo renovar la cotización.");
+                validateUniswapQuote(quote,quoteRequest);
                 String routing=fresh.optString("routing","");
                 if(!"CLASSIC".equals(routing))
                     throw new IllegalStateException("La ruta cambió a "+routing+". No se enviará.");
