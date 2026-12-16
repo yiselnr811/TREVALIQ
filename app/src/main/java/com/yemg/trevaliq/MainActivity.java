@@ -8,6 +8,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import com.yemg.trevaliq.security.LocalSecretVault;
+import com.yemg.trevaliq.trading.dex.HyperliquidOrderService;
+import com.yemg.trevaliq.trading.dex.SoDexTradingService;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
@@ -213,15 +215,17 @@ public class MainActivity extends Activity {
     }
 
 
-    /** Local key custody screen. Secrets are encrypted with the Android Keystore vault. */
+    /** Local key custody and DEX execution screens. Private keys never leave this device. */
     private void secureTradingKeysPage() {
-        content.addView(text("Claves locales · Trading",23,white,true));
-        content.addView(text("Las claves privadas se cifran en este dispositivo mediante AES-GCM y una clave no exportable de Android Keystore. No se transmiten ni se muestran al recuperar su estado.",13,muted,false));
-        Spinner provider = spinner(new String[]{"Hyperliquid Mainnet","Hyperliquid Testnet","SoDEX Spot","SoDEX Perps"});
+        content.addView(text("Trading DEX · custodia local",23,white,true));
+        content.addView(text("Las claves se cifran con AES-GCM y Android Keystore. Hyperliquid firma localmente. SoDEX usa EIP-712 local; la clave API es opcional si firmas directamente con la wallet maestra.",13,muted,false));
+        Spinner provider = spinner(new String[]{"Hyperliquid Mainnet","Hyperliquid Testnet","SoDEX Spot Mainnet","SoDEX Perps Mainnet","SoDEX Spot Testnet","SoDEX Perps Testnet"});
         content.addView(provider);
-        EditText privateKey = field("Clave privada (0x + 64 caracteres hex)");
+        EditText privateKey = field("Clave privada EVM (0x + 64 caracteres hex)");
         privateKey.setInputType(129);
+        EditText apiKeyName = field("Nombre API Key SoDEX (opcional; no es la dirección)");
         content.addView(privateKey);
+        content.addView(apiKeyName);
         TextView state = text("Estado: no consultado",13,muted,false); content.addView(state);
         button("GUARDAR CLAVE CIFRADA",()->{
             String secret=privateKey.getText().toString().trim();
@@ -231,11 +235,135 @@ public class MainActivity extends Activity {
             catch(Exception e){showError(e);}
         });
         button("COMPROBAR ALMACENAMIENTO",()->{
-            try {String vaultName="dex_signing_key_"+provider.getSelectedItemPosition(); String saved=LocalSecretVault.get(MainActivity.this,vaultName); state.setText(saved==null?"Estado: no existe clave guardada":"Estado: clave cifrada disponible"); toast(saved==null?"No hay clave para este servicio.":"Clave local disponible; no se revela.");}
+            try {String saved=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+provider.getSelectedItemPosition()); state.setText(saved==null?"Estado: no existe clave guardada":"Estado: clave cifrada disponible"); toast(saved==null?"No hay clave para este servicio.":"Clave local disponible; no se revela.");}
             catch(Exception e){showError(e);}
         });
+        button("CONSULTAR MERCADOS",()->{
+            int selected=provider.getSelectedItemPosition();
+            if(selected<=1){
+                apiAsync("GET","/dex/hyperliquid/markets",null,obj->renderJson("Mercados Hyperliquid",obj));
+            }else{
+                String product=(selected==2||selected==4)?"spot":"perps";
+                boolean testnet=(selected==4||selected==5);
+                io.execute(()->{try{JSONObject result=SoDexTradingService.getPublic(product,testnet,"markets/symbols");runOnUiThread(()->renderJson("Mercados SoDEX "+product.toUpperCase(),result));}catch(Exception e){showError(e);}});
+            }
+        });
+        button("CONSULTAR BALANCES Y POSICIONES",()->{
+            int selected=provider.getSelectedItemPosition();
+            try {
+                String saved=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+selected);
+                if(saved==null){toast("Guarda primero la clave privada de esta cuenta.");return;}
+                if(selected<=1){
+                    String address=HyperliquidOrderService.addressFromPrivateKey(saved);
+                    apiAsync("GET","/dex/hyperliquid/account/"+address,null,obj->renderJson("Cuenta Hyperliquid",obj));
+                }else{
+                    String product=(selected==2||selected==4)?"spot":"perps";
+                    boolean testnet=(selected==4||selected==5);
+                    String address=SoDexTradingService.addressFromPrivateKey(saved);
+                    io.execute(()->{try{
+                        JSONObject balances=SoDexTradingService.getPublic(product,testnet,"accounts/"+address+"/balances");
+                        JSONObject orders=SoDexTradingService.getPublic(product,testnet,"accounts/"+address+"/orders");
+                        runOnUiThread(()->{renderJson("Balances SoDEX "+product.toUpperCase(),balances);renderJson("Órdenes abiertas SoDEX",orders);});
+                    }catch(Exception e){showError(e);}});
+                }
+            }catch(Exception e){showError(e);}
+        });
+        button("PREPARAR ORDEN",()->{
+            int selected=provider.getSelectedItemPosition();
+            if(selected<=1) showHyperliquidOrderDialog(selected);
+            else showSoDexOrderDialog(selected,apiKeyName.getText().toString().trim());
+        });
         button("ELIMINAR CLAVE LOCAL",()->new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Eliminar clave").setMessage("Se borrará la clave cifrada de este servicio del dispositivo.").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{LocalSecretVault.remove(MainActivity.this,"dex_signing_key_"+provider.getSelectedItemPosition());state.setText("Estado: clave eliminada");toast("Clave local eliminada.");}).show());
-        content.addView(text("Aviso: esta pantalla integra la custodia local. No habilita todavía órdenes reales; la firma y el envío de Hyperliquid/SoDEX deben validarse antes de usar fondos.",12,muted,false));
+        content.addView(text("La orden solo se transmite después de una segunda confirmación. Comprueba siempre mercado, cantidad, precio, red y cuenta. No se realizan órdenes automáticas de prueba con fondos reales.",12,muted,false));
+    }
+
+    private void showHyperliquidOrderDialog(int providerIndex) {
+        EditText coin=field("Moneda exacta, ej. BTC");
+        EditText asset=field("Índice asset (perps: meta.universe; spot: 10000 + spotMeta index)");
+        EditText size=field("Cantidad base");
+        EditText price=field("Precio límite");
+        EditText side=field("Lado: buy o sell"); side.setText("buy");
+        Spinner tif=spinner(new String[]{"Gtc","Ioc","Alo"});
+        CheckBox reduceOnly=new CheckBox(this);reduceOnly.setText("Reduce-only (solo reducir posición)");reduceOnly.setTextColor(white);
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.addView(coin);form.addView(asset);form.addView(side);form.addView(size);form.addView(price);form.addView(tif);form.addView(reduceOnly);
+        boolean testnet=providerIndex==1;
+        new android.app.AlertDialog.Builder(this).setTitle("Hyperliquid · "+(testnet?"Testnet":"Mainnet"))
+            .setMessage("Solo órdenes límite. El índice del activo debe corresponder al mercado exacto de Hyperliquid.")
+            .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("CONTINUAR",(d,w)->{
+                String c=coin.getText().toString().trim(), sd=side.getText().toString().trim().toLowerCase(), sz=size.getText().toString().trim(), px=price.getText().toString().trim();
+                int ai;try{ai=Integer.parseInt(asset.getText().toString().trim());if(ai<0)throw new Exception();}catch(Exception ex){toast("Índice de activo no válido.");return;}
+                if(c.isEmpty()||!sd.matches("buy|sell")||!sz.matches("[0-9]+(\\.[0-9]+)?")||!px.matches("[0-9]+(\\.[0-9]+)?")){toast("Completa moneda, lado, cantidad y precio válidos.");return;}
+                String summary=(sd.equals("buy")?"COMPRA ":"VENTA ")+sz+" "+c+" @ "+px+" · "+tif.getSelectedItem()+" · "+(reduceOnly.isChecked()?"reduce-only":"normal");
+                new android.app.AlertDialog.Builder(this).setTitle("CONFIRMAR ORDEN HYPERLIQUID").setMessage(summary+"\nRed: "+(testnet?"TESTNET":"MAINNET")+"\nLa orden se enviará al endpoint de trading.")
+                    .setNegativeButton("NO ENVIAR",null).setPositiveButton("FIRMAR Y ENVIAR",(dd,ww)->io.execute(()->{
+                        try{
+                            String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+providerIndex);
+                            if(key==null)throw new IllegalStateException("No hay clave guardada para esta red.");
+                            JSONObject result=HyperliquidOrderService.submitLimitOrder(testnet,key,c,ai,sd.equals("buy"),sz,px,reduceOnly.isChecked(),String.valueOf(tif.getSelectedItem()),System.currentTimeMillis(),true);
+                            runOnUiThread(()->renderJson("Respuesta Hyperliquid · "+(testnet?"Testnet":"Mainnet"),result));
+                        }catch(Exception ex){showError(ex);}
+                    })).show();
+            }).show();
+    }
+
+    private void showSoDexOrderDialog(int providerIndex,String apiKeyName) {
+        boolean spot=(providerIndex==2||providerIndex==4);
+        boolean testnet=(providerIndex==4||providerIndex==5);
+        String product=spot?"spot":"perps";
+        EditText account=field("Account ID SoDEX");
+        EditText symbol=field(spot?"Símbolo, ej. vBTC_vUSDC":"Símbolo, ej. BTC-USD");
+        EditText symbolId=field("Symbol ID numérico (consultar markets/symbols)");
+        EditText side=field("Lado: buy o sell");side.setText("buy");
+        EditText type=field("Tipo: market o limit");type.setText("market");
+        EditText quantity=field("Cantidad base");
+        EditText price=field("Precio límite (solo limit)");
+        EditText client=field("ID cliente único");client.setText("tv-"+System.currentTimeMillis());
+        CheckBox reduce=new CheckBox(this);reduce.setText("Reduce-only (solo Perps)");reduce.setTextColor(white);reduce.setVisibility(spot?View.GONE:View.VISIBLE);
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        form.addView(account);form.addView(symbol);form.addView(symbolId);form.addView(side);form.addView(type);form.addView(quantity);form.addView(price);form.addView(client);form.addView(reduce);
+        new android.app.AlertDialog.Builder(this).setTitle("SoDEX "+product.toUpperCase()+" · "+(testnet?"Testnet":"Mainnet"))
+            .setMessage("Usa los IDs y filtros del mercado publicados por SoDEX. No se habilitan transferencias ni retiros.")
+            .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("CONTINUAR",(d,w)->{
+                String acc=account.getText().toString().trim(),sym=symbol.getText().toString().trim(),sd=side.getText().toString().trim().toLowerCase();
+                String tp=type.getText().toString().trim().toLowerCase(),qty=quantity.getText().toString().trim(),px=price.getText().toString().trim(),cl=client.getText().toString().trim();
+                long accountId,symbolIdValue;try{accountId=Long.parseLong(acc);symbolIdValue=Long.parseLong(symbolId.getText().toString().trim());if(accountId<=0||symbolIdValue<=0)throw new Exception();}catch(Exception ex){toast("Account ID y Symbol ID deben ser enteros positivos.");return;}
+                if(sym.isEmpty()||!sd.matches("buy|sell")||!tp.matches("market|limit")||!qty.matches("[0-9]+(\\.[0-9]+)?")||!cl.matches("[A-Za-z0-9_-]{1,36}")){toast("Revisa símbolo, lado, tipo, cantidad e ID cliente.");return;}
+                if("limit".equals(tp)&&!px.matches("[0-9]+(\\.[0-9]+)?")){toast("El precio límite debe ser positivo.");return;}
+                String summary=product.toUpperCase()+" "+sd.toUpperCase()+" "+qty+" "+sym+" · "+tp.toUpperCase()+(tp.equals("limit")?" @ "+px:" IOC")+" · "+(reduce.isChecked()?"reduce-only":"normal");
+                new android.app.AlertDialog.Builder(this).setTitle("CONFIRMACIÓN FINAL · SoDEX").setMessage(summary+"\nRed: "+(testnet?"TESTNET":"MAINNET")+"\nAccount ID: "+accountId+"\nLa solicitud se firmará localmente y se enviará a SoDEX.")
+                    .setNegativeButton("NO ENVIAR",null).setPositiveButton("FIRMAR Y ENVIAR",(dd,ww)->io.execute(()->{
+                        try{
+                            String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+providerIndex);
+                            if(key==null)throw new IllegalStateException("No hay clave guardada para este servicio.");
+                            JSONObject item=new JSONObject();
+                            if(spot){
+                                item.put("symbolID",symbolIdValue);
+                                item.put("clOrdID",cl);
+                                item.put("side",sd.equals("buy")?1:2);
+                                item.put("type",tp.equals("market")?2:1);
+                                item.put("timeInForce",tp.equals("market")?3:1);
+                                if(tp.equals("limit"))item.put("price",px);
+                                item.put("quantity",qty);
+                            }else{
+                                item.put("clOrdID",cl);
+                                item.put("modifier",1);
+                                item.put("side",sd.equals("buy")?1:2);
+                                item.put("type",tp.equals("market")?2:1);
+                                item.put("timeInForce",tp.equals("market")?3:1);
+                                if(tp.equals("limit"))item.put("price",px);
+                                item.put("quantity",qty);
+                                item.put("reduceOnly",reduce.isChecked());
+                                item.put("positionSide",1);
+                            }
+                            JSONObject params=new JSONObject();
+                            params.put("accountID",accountId);
+                            if(!spot)params.put("symbolID",symbolIdValue);
+                            JSONArray orders=new JSONArray();orders.put(item);params.put("orders",orders);
+                            JSONObject result=SoDexTradingService.submitOrder(product,testnet,apiKeyName,key,"newOrder",params);
+                            runOnUiThread(()->renderJson("Respuesta SoDEX "+product.toUpperCase(),result));
+                        }catch(Exception ex){showError(ex);}
+                    })).show();
+            }).show();
     }
 
     private void dexPage() {
