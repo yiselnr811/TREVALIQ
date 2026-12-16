@@ -423,7 +423,7 @@ public class MainActivity extends Activity {
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         form.addView(chain);form.addView(tokenIn);form.addView(tokenOut);form.addView(amount);form.addView(slippage);
         new android.app.AlertDialog.Builder(this).setTitle("Uniswap · Swap EVM")
-            .setMessage("La API cotiza; TREVALIQ firma y transmite localmente. Solo rutas CLASSIC/WRAP/UNWRAP. Las rutas UniswapX, bridge y multi-chain se rechazan por seguridad.")
+            .setMessage("La API cotiza; TREVALIQ firma y transmite localmente. Solo rutas CLASSIC AMM mediante el proxy oficial. UniswapX, wrap/unwrap, bridge y multi-chain se rechazan por seguridad.")
             .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("OBTENER COTIZACIÓN",(d,w)->{
                 int chainId;try{chainId=Integer.parseInt(chain.getText().toString().trim());if(chainId<=0)throw new Exception();}catch(Exception ex){toast("Chain ID inválido.");return;}
                 String tin=tokenIn.getText().toString().trim(),tout=tokenOut.getText().toString().trim(),amt=amount.getText().toString().trim();
@@ -513,7 +513,7 @@ public class MainActivity extends Activity {
                 JSONObject quote=fresh.optJSONObject("quote");
                 if(quote==null)throw new IllegalStateException("No se pudo renovar la cotización.");
                 String routing=fresh.optString("routing","");
-                if(!("CLASSIC".equals(routing)||"WRAP".equals(routing)||"UNWRAP".equals(routing)))
+                if(!"CLASSIC".equals(routing))
                     throw new IllegalStateException("La ruta cambió a "+routing+". No se enviará.");
                 if(fresh.opt("permitData")!=null && fresh.opt("permitData")!=JSONObject.NULL)
                     throw new IllegalStateException("La cotización renovada requiere Permit2; se cancela.");
