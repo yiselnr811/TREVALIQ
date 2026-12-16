@@ -444,7 +444,7 @@ public class MainActivity extends Activity {
                         JSONObject quote=response.optJSONObject("quote");
                         if(quote==null)throw new IllegalStateException("Uniswap no devolvió una cotización válida: "+response);
                         String routing=response.optString("routing","");
-                        if(!("CLASSIC".equals(routing)||"WRAP".equals(routing)||"UNWRAP".equals(routing)))
+                        if(!"CLASSIC".equals(routing))
                             throw new IllegalStateException("Ruta "+routing+" no habilitada en esta integración. No se envió ninguna transacción.");
                         if(response.opt("permitData")!=null && response.opt("permitData")!=JSONObject.NULL)
                             throw new IllegalStateException("La cotización requiere Permit2. Se cancela: esta versión solo acepta flujo de aprobación ERC-20 directa.");
@@ -494,6 +494,8 @@ public class MainActivity extends Activity {
         if(!data.matches("(?i)0x095ea7b3[0-9a-f]{128}"))
             throw new IllegalStateException("La aprobación no es un ERC-20 approve(address,uint256) estándar. Se cancela por seguridad.");
         String spender="0x"+data.substring(34,74);
+        if(!spender.equalsIgnoreCase("0x0000000085E102724e78eCd2F45DC9cA239Affad"))
+            throw new IllegalStateException("El spender no coincide con el proxy oficial de aprobación Uniswap. Se cancela.");
         String rawAmount=data.substring(74,138);
         java.math.BigInteger allowance=new java.math.BigInteger(rawAmount,16);
         if(allowance.equals(java.math.BigInteger.ONE.shiftLeft(256).subtract(java.math.BigInteger.ONE)))
@@ -530,10 +532,16 @@ public class MainActivity extends Activity {
                 if(swap==null)throw new IllegalStateException("Uniswap no devolvió transacción swap.");
                 if(!address.equalsIgnoreCase(swap.optString("from",""))||swap.optInt("chainId",chainId)!=chainId)
                     throw new IllegalStateException("La transacción no coincide con la wallet o red elegida.");
+                if(!"0x0000000085E102724e78eCd2F45DC9cA239Affad".equalsIgnoreCase(swap.optString("to","")))
+                    throw new IllegalStateException("El destino no coincide con el proxy oficial Uniswap de esta ruta. Se cancela.");
                 String data=swap.optString("data","");
                 if(!data.matches("(?i)0x[0-9a-f]+")||data.length()<4)
                     throw new IllegalStateException("Calldata vacía o inválida; swap cancelado.");
-                String summary="Red: "+chainId+"\nDesde: "+swap.optString("from")+"\nContrato: "+swap.optString("to")
+                JSONObject quotedInput=quote.optJSONObject("input"),quotedOutput=quote.optJSONObject("output");
+                String summary="Red: "+chainId+"\nSwap AMM: "+(quotedInput==null?"token de entrada":quotedInput.optString("amount")+" "+quotedInput.optString("token"))
+                    +" → "+(quotedOutput==null?"token de salida":quotedOutput.optString("amount")+" "+quotedOutput.optString("token"))
+                    +"\nSalida mínima: "+(quotedOutput==null?"no disponible":quotedOutput.optString("minimumAmount"))
+                    +"\nDesde: "+swap.optString("from")+"\nProxy Uniswap: "+swap.optString("to")
                     +"\nValor nativo (wei): "+swap.optString("value","0")+"\nGas: "+swap.optString("gasLimit","estimación API no disponible")
                     +"\nCalldata: "+((data.length()-2)/2)+" bytes\nRuta: "+routing;
                 runOnUiThread(()->new android.app.AlertDialog.Builder(MainActivity.this).setTitle("CONFIRMAR SWAP REAL")
