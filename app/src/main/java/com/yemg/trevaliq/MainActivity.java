@@ -285,6 +285,12 @@ public class MainActivity extends Activity {
             else if(selected==6) showUniswapSwapDialog();
             else showSoDexOrderDialog(selected,apiKeyName.getText().toString().trim());
         });
+        button("CANCELAR ORDEN ABIERTA",()->{
+            int selected=provider.getSelectedItemPosition();
+            if(selected<=1) showHyperliquidCancelDialog(selected);
+            else if(selected==6) toast("En Uniswap no hay órdenes abiertas persistentes en el flujo AMM.");
+            else showSoDexCancelDialog(selected,apiKeyName.getText().toString().trim());
+        });
         button("ELIMINAR CLAVE LOCAL",()->new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Eliminar clave").setMessage("Se borrará la clave cifrada de este servicio del dispositivo.").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{LocalSecretVault.remove(MainActivity.this,"dex_signing_key_"+provider.getSelectedItemPosition());state.setText("Estado: clave eliminada");toast("Clave local eliminada.");}).show());
         content.addView(text("La orden solo se transmite después de una segunda confirmación. Comprueba siempre mercado, cantidad, precio, red y cuenta. No se realizan órdenes automáticas de prueba con fondos reales.",12,muted,false));
     }
@@ -313,6 +319,58 @@ public class MainActivity extends Activity {
                             if(key==null)throw new IllegalStateException("No hay clave guardada para esta red.");
                             JSONObject result=HyperliquidOrderService.submitLimitOrder(testnet,key,c,ai,sd.equals("buy"),sz,px,reduceOnly.isChecked(),String.valueOf(tif.getSelectedItem()),System.currentTimeMillis(),true);
                             runOnUiThread(()->renderJson("Respuesta Hyperliquid · "+(testnet?"Testnet":"Mainnet"),result));
+                        }catch(Exception ex){showError(ex);}
+                    })).show();
+            }).show();
+    }
+
+    private void showHyperliquidCancelDialog(int providerIndex) {
+        EditText asset=field("Índice del activo Hyperliquid");
+        EditText orderId=field("Order ID de la orden abierta");
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.addView(asset);form.addView(orderId);
+        boolean testnet=providerIndex==1;
+        new android.app.AlertDialog.Builder(this).setTitle("Cancelar orden Hyperliquid")
+            .setView(form).setNegativeButton("Volver",null).setPositiveButton("CONTINUAR",(d,w)->{
+                int ai;long oid;try{ai=Integer.parseInt(asset.getText().toString().trim());oid=Long.parseLong(orderId.getText().toString().trim());if(ai<0||oid<=0)throw new Exception();}catch(Exception ex){toast("Índice u Order ID inválido.");return;}
+                new android.app.AlertDialog.Builder(this).setTitle("CONFIRMAR CANCELACIÓN")
+                    .setMessage("Se cancelará la orden "+oid+" del activo "+ai+" en "+(testnet?"TESTNET":"MAINNET")+".")
+                    .setNegativeButton("No cancelar",null).setPositiveButton("CANCELAR ORDEN",(dd,ww)->io.execute(()->{
+                        try{String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+providerIndex);if(key==null)throw new IllegalStateException("No hay clave guardada.");
+                            JSONObject result=HyperliquidOrderService.cancelOrder(testnet,key,ai,oid,System.currentTimeMillis(),true);
+                            runOnUiThread(()->renderJson("Cancelación Hyperliquid",result));
+                        }catch(Exception ex){showError(ex);}
+                    })).show();
+            }).show();
+    }
+
+    private void showSoDexCancelDialog(int providerIndex,String apiKeyName) {
+        boolean spot=(providerIndex==2||providerIndex==4),testnet=(providerIndex==4||providerIndex==5);
+        String product=spot?"spot":"perps";
+        EditText account=field("Account ID SoDEX");
+        EditText symbolId=field("Symbol ID");
+        EditText orderId=field("Order ID");
+        EditText originalClient=field("Client Order ID original (opcional)");
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        form.addView(account);form.addView(symbolId);form.addView(orderId);form.addView(originalClient);
+        new android.app.AlertDialog.Builder(this).setTitle("Cancelar orden SoDEX "+product.toUpperCase())
+            .setMessage("Identifica la orden por Order ID o Client Order ID original.")
+            .setView(form).setNegativeButton("Volver",null).setPositiveButton("CONTINUAR",(d,w)->{
+                long accountId,symbolIdValue,oid=0;String orig=originalClient.getText().toString().trim();
+                try{accountId=Long.parseLong(account.getText().toString().trim());symbolIdValue=Long.parseLong(symbolId.getText().toString().trim());String raw=orderId.getText().toString().trim();if(!raw.isEmpty())oid=Long.parseLong(raw);if(accountId<=0||symbolIdValue<=0||(oid<=0&&orig.isEmpty())||(!orig.isEmpty()&&!orig.matches("[A-Za-z0-9_-]{1,36}"))||(oid>0&&!orig.isEmpty()))throw new Exception();}
+                catch(Exception ex){toast("Account ID, Symbol ID y Order ID o Client ID deben ser válidos; usa solo uno para identificar la orden.");return;}
+                final long order=oid;
+                new android.app.AlertDialog.Builder(this).setTitle("CONFIRMAR CANCELACIÓN SoDEX")
+                    .setMessage("Red: "+(testnet?"TESTNET":"MAINNET")+"\nProducto: "+product.toUpperCase()+"\nSímbolo ID: "+symbolIdValue+"\nOrden: "+(order>0?String.valueOf(order):orig))
+                    .setNegativeButton("No cancelar",null).setPositiveButton("FIRMAR CANCELACIÓN",(dd,ww)->io.execute(()->{
+                        try{
+                            String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+providerIndex);if(key==null)throw new IllegalStateException("No hay clave guardada.");
+                            JSONObject item=new JSONObject();
+                            if(spot){item.put("symbolID",symbolIdValue);item.put("clOrdID","cx-"+System.currentTimeMillis());if(order>0)item.put("orderID",order);else item.put("origClOrdID",orig);}
+                            else{item.put("symbolID",symbolIdValue);if(order>0)item.put("orderID",order);else item.put("clOrdID",orig);}
+                            JSONArray cancels=new JSONArray();cancels.put(item);
+                            JSONObject params=new JSONObject();params.put("accountID",accountId);params.put("cancels",cancels);
+                            JSONObject result=SoDexTradingService.submitOrder(product,testnet,apiKeyName,key,"cancelOrder",params);
+                            runOnUiThread(()->renderJson("Cancelación SoDEX",result));
                         }catch(Exception ex){showError(ex);}
                     })).show();
             }).show();
