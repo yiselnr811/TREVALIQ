@@ -55,7 +55,7 @@ public final class SoDexTradingService {
         ECKeyPair pair = ECKeyPair.create(new BigInteger(key,16));
         Sign.SignatureData sig = Sign.signMessage(digest, pair, false);
         byte v = sig.getV()[0];
-        if (v >= 27) v = (byte)(v - 27);
+        if ((v & 0xff) < 27) v = (byte)((v & 0xff) + 27);
         String signature = "0x01" + Numeric.toHexStringNoPrefix(sig.getR())
                 + Numeric.toHexStringNoPrefix(sig.getS()) + String.format("%02x",v & 0xff);
 
