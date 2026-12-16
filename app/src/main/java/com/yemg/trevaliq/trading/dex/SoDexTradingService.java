@@ -83,6 +83,34 @@ public final class SoDexTradingService {
         return result;
     }
 
+    /** Public market/account reads. No signing key or API credential is sent. */
+    public static JSONObject getPublic(String product, boolean testnet, String resource) throws Exception {
+        if (!"spot".equals(product) && !"perps".equals(product))
+            throw new IllegalArgumentException("Producto SoDEX debe ser spot o perps");
+        if (resource == null || !resource.matches("[A-Za-z0-9_./?=&-]{1,180}")
+                || resource.startsWith("/") || resource.contains(".."))
+            throw new IllegalArgumentException("Recurso SoDEX no permitido");
+        String base = testnet ? "https://testnet-gw.sodex.dev/api/v1/" : "https://mainnet-gw.sodex.dev/api/v1/";
+        HttpURLConnection c = (HttpURLConnection) new URL(base + product + "/" + resource).openConnection();
+        c.setRequestMethod("GET");
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(25000);
+        c.setRequestProperty("Accept", "application/json");
+        int code = c.getResponseCode();
+        InputStream stream = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+        StringBuilder text = new StringBuilder();
+        if (stream != null) try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line; while ((line = br.readLine()) != null) text.append(line);
+        }
+        c.disconnect();
+        JSONObject result = text.length() == 0 ? new JSONObject() : new JSONObject(text.toString());
+        if (code < 200 || code >= 300)
+            throw new IOException("SoDEX HTTP " + code + ": " + result.optString("error", result.optString("message", text.toString())));
+        if (result.has("code") && result.optInt("code", 0) != 0)
+            throw new IOException("SoDEX rechazó la consulta: " + result.optString("error", "error API"));
+        return result;
+    }
+
     public static String addressFromPrivateKey(String privateKeyHex) throws Exception {
         String key=privateKeyHex.startsWith("0x")?privateKeyHex.substring(2):privateKeyHex;
         return "0x"+Keys.getAddress(ECKeyPair.create(new BigInteger(key,16)));
