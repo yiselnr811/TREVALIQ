@@ -8,6 +8,7 @@ import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.methods.response.EthGetTransactionCount;
 import org.web3j.protocol.core.methods.response.EthSendTransaction;
+import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.protocol.http.HttpService;
 import org.web3j.utils.Numeric;
 
@@ -58,6 +59,7 @@ public final class UniswapExecutionService {
         connection.setRequestProperty("Accept", "application/json");
         connection.setRequestProperty("x-api-key", apiKey.trim());
         connection.setRequestProperty("x-universal-router-version", ROUTER_VERSION);
+        connection.setRequestProperty("x-permit2-disabled", "true");
         try (OutputStream output = connection.getOutputStream()) {
             output.write(body.toString().getBytes(StandardCharsets.UTF_8));
         }
@@ -143,6 +145,29 @@ public final class UniswapExecutionService {
             if (txHash == null || !txHash.matches("(?i)0x[0-9a-f]{64}"))
                 throw new IllegalStateException("El RPC no devolvió un hash de transacción válido");
             return txHash;
+        } finally {
+            web3.shutdown();
+        }
+    }
+
+    /** Waits for an on-chain receipt and rejects reverted transactions. */
+    public static TransactionReceipt waitForReceipt(String rpcUrl, String txHash, int timeoutSeconds) throws Exception {
+        if (timeoutSeconds < 1 || timeoutSeconds > 600) throw new IllegalArgumentException("Timeout inválido");
+        Web3j web3 = Web3j.build(new HttpService(rpcUrl));
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        try {
+            while (System.currentTimeMillis() < deadline) {
+                org.web3j.protocol.core.methods.response.EthGetTransactionReceipt response =
+                        web3.ethGetTransactionReceipt(txHash).send();
+                if (response.getTransactionReceipt().isPresent()) {
+                    TransactionReceipt receipt = response.getTransactionReceipt().get();
+                    if ("0x0".equalsIgnoreCase(receipt.getStatus()))
+                        throw new IllegalStateException("La transacción fue revertida en la blockchain: " + txHash);
+                    return receipt;
+                }
+                Thread.sleep(1500L);
+            }
+            throw new java.util.concurrent.TimeoutException("La transacción aún no tiene confirmación. Hash: " + txHash);
         } finally {
             web3.shutdown();
         }
