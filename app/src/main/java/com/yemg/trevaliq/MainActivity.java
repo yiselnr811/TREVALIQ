@@ -219,7 +219,7 @@ public class MainActivity extends Activity {
     /** Local key custody and DEX execution screens. Private keys never leave this device. */
     private void secureTradingKeysPage() {
         content.addView(text("Trading DEX · custodia local",23,white,true));
-        content.addView(text("Las claves se cifran con AES-GCM y Android Keystore. Hyperliquid firma localmente. SoDEX usa EIP-712 local; la clave API es opcional si firmas directamente con la wallet maestra.",13,muted,false));
+        content.addView(text("Las claves se cifran con AES-GCM y Android Keystore. Hyperliquid: usa una API Wallet/Agent previamente autorizada por tu cuenta; la clave maestra no sustituye ese registro. SoDEX: firma EIP-712 local y la cuenta debe tener acceso API habilitado. Uniswap: firma y transmite desde el dispositivo.",13,muted,false));
         Spinner provider = spinner(new String[]{"Hyperliquid Mainnet","Hyperliquid Testnet","SoDEX Spot Mainnet","SoDEX Perps Mainnet","SoDEX Spot Testnet","SoDEX Perps Testnet","Uniswap EVM"});
         content.addView(provider);
         EditText privateKey = field("Clave privada EVM (0x + 64 caracteres hex)");
