@@ -181,6 +181,26 @@ public final class HyperliquidOrderService {
         if(code<200||code>=300)throw new IOException("Hyperliquid HTTP "+code+": "+result.optString("message",text.toString()));
         if ("err".equalsIgnoreCase(result.optString("status")))
             throw new IOException("Hyperliquid rechazó la acción: "+result.optString("response",result.toString()));
+
+        // Hyperliquid can return HTTP 200 and status=ok while an individual
+        // order inside response.data.statuses is rejected. Surface those errors
+        // instead of letting the UI present an HTTP success as an accepted order.
+        JSONObject response = result.optJSONObject("response");
+        JSONObject data = response == null ? null : response.optJSONObject("data");
+        JSONArray statuses = data == null ? null : data.optJSONArray("statuses");
+        if (statuses != null) {
+            if (statuses.length() == 0)
+                throw new IOException("Hyperliquid no confirmó ningún estado de orden: " + result);
+            for (int i = 0; i < statuses.length(); i++) {
+                Object item = statuses.opt(i);
+                if (item instanceof JSONObject) {
+                    JSONObject status = (JSONObject) item;
+                    String error = status.optString("error", "");
+                    if (!error.isEmpty())
+                        throw new IOException("Hyperliquid rechazó la orden: " + error);
+                }
+            }
+        }
         return result;
     }
 
