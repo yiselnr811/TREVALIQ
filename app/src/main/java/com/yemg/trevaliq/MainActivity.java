@@ -273,7 +273,8 @@ public class MainActivity extends Activity {
                     io.execute(()->{try{
                         JSONObject balances=SoDexTradingService.getPublic(product,testnet,"accounts/"+address+"/balances");
                         JSONObject orders=SoDexTradingService.getPublic(product,testnet,"accounts/"+address+"/orders");
-                        runOnUiThread(()->{renderJson("Balances SoDEX "+product.toUpperCase(),balances);renderJson("Órdenes abiertas SoDEX",orders);});
+                        JSONObject positions="perps".equals(product)?SoDexTradingService.getPublic(product,testnet,"accounts/"+address+"/positions"):null;
+                        runOnUiThread(()->{renderJson("Balances SoDEX "+product.toUpperCase(),balances);renderJson("Órdenes abiertas SoDEX",orders);if(positions!=null)renderJson("Posiciones abiertas SoDEX Perps",positions);});
                     }catch(Exception e){showError(e);}});
                 }
             }catch(Exception e){showError(e);}
