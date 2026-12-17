@@ -28,7 +28,7 @@ export const createWeex: AdapterFactory = (creds, _opts = {}, http) => {
     const ts = String(Date.now()); const bodyText = body ? JSON.stringify(body) : '';
     const signature = weexSign(creds.apiSecret, ts, method, path, bodyText);
     const headers = { 'ACCESS-KEY': creds.apiKey, 'ACCESS-SIGN': signature, 'ACCESS-PASSPHRASE': creds.passphrase!, 'ACCESS-TIMESTAMP': ts, 'Content-Type': 'application/json' };
-    const response = method === 'POST' ? await client.post(path, headers, body) : method === 'DELETE' ? await client.delete(path, headers) : await client.get(path, headers);
+    const response = method === 'POST' ? await client.postOnce(path, headers, body) : method === 'DELETE' ? await client.delete(path, headers) : await client.get(path, headers);
     const json = response.json;
     if (json?.code !== undefined && ![0, '0', '00000', 200, '200'].includes(json.code)) { const c=String(json.code); if (/auth|sign|key|passphrase|timestamp/i.test(String(json.msg ?? c))) throw new CexError('AUTH','weex','Credenciales, firma o reloj WEEX inválidos'); if (/limit|too many/i.test(String(json.msg ?? c))) throw new CexError('RATE_LIMIT','weex','Límite de frecuencia WEEX'); throw new CexError('EXCHANGE','weex','WEEX rechazó la consulta'); }
     return json?.data ?? json;
