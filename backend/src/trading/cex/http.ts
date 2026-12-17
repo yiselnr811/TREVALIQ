@@ -52,14 +52,19 @@ export class HttpClient {
     return this.request('POST', pathAndQuery, headers, body);
   }
 
+  /** Para crear órdenes: no repetir automáticamente una petición cuyo resultado sea incierto. */
+  async postOnce(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+    return this.request('POST', pathAndQuery, headers, body, 0);
+  }
+
   async delete(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
     return this.request('DELETE', pathAndQuery, headers, body);
   }
 
-  private async request(method: 'GET' | 'POST' | 'DELETE', pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+  private async request(method: 'GET' | 'POST' | 'DELETE', pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown, retryOverride?: number): Promise<any> {
     const f: FetchLike = this.o.fetchImpl ?? (globalThis.fetch as any);
     const sleep = this.o.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
-    const max = this.o.maxRetries ?? 2;
+    const max = retryOverride ?? this.o.maxRetries ?? 2;
     let lastErr: unknown;
     for (let attempt = 0; attempt <= max; attempt++) {
       await this.o.limiter?.take();
