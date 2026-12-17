@@ -54,7 +54,7 @@ export const createBinance: AdapterFactory = (creds, opts = {}, http) => {
 
   const a: ExchangeAdapter = {
     id: 'binance',
-    capabilities: { balances: true, prices: true, positions: false, orders: true,
+    capabilities: { balances: true, prices: true, positions: true, orders: true,
       permissionIntrospection: !opts.sandbox, sandbox: true, passphraseRequired: false },
 
     async getPermissions(): Promise<PermissionReport> {
@@ -80,7 +80,7 @@ export const createBinance: AdapterFactory = (creds, opts = {}, http) => {
       const all = (r as any[]).map(t => ({ symbol: t.symbol, price: num(t.price) }));
       return symbols?.length ? all.filter(t => symbols.includes(t.symbol)) : all;
     },
-    async getPositions(): Promise<Position[]> { return []; }, // spot: sin posiciones (futuros = fase posterior)
+    async getPositions(): Promise<Position[]> { return (await futuresSigned('GET','/fapi/v2/positionRisk')).filter((p:any)=>num(p.positionAmt)!==0).map((p:any)=>({symbol:p.symbol,side:num(p.positionAmt)>0?'long':'short',size:Math.abs(num(p.positionAmt)),entryPrice:num(p.entryPrice),unrealizedPnl:num(p.unRealizedProfit),leverage:num(p.leverage)})); },
     async getOpenOrders(symbol?: string) {
       return (await signed('/api/v3/openOrders', symbol ? { symbol } : {})).map(mapOrder);
     },
@@ -98,6 +98,7 @@ export const createBinance: AdapterFactory = (creds, opts = {}, http) => {
       if(!/^[A-Z0-9]{3,30}$/.test(symbol)||!orderId.trim()) throw new CexError('UNSUPPORTED','binance','Símbolo u orderId inválidos');
       return signedRequest('DELETE','/api/v3/order',{symbol,orderId});
     },
+    async getContractOpenOrders(symbol?:string):Promise<Order[]>{return (await futuresSigned('GET','/fapi/v1/openOrders',symbol?{symbol}:{})).map(mapOrder);},
     async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
       if(input.contractType==='delivery') throw new CexError('UNSUPPORTED','binance','Esta integración habilita USD-M perpetuos; COIN-M y delivery requieren adaptador separado');
       if(!/^[A-Z0-9]{3,30}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>125) throw new CexError('UNSUPPORTED','binance','Parámetros de contrato inválidos');
