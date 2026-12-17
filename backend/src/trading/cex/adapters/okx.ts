@@ -86,6 +86,7 @@ export const createOkx: AdapterFactory = (creds, opts = {}, http) => {
       const item=r?.[0]; if(item?.sCode && item.sCode!=='0') throw new CexError('EXCHANGE','okx','OKX rechazó la cancelación: '+String(item.sMsg??item.sCode));
       return item;
     },
+    async getContractOpenOrders(symbol?:string):Promise<Order[]>{return (await signed('/api/v5/trade/orders-pending',{instType:'SWAP',...(symbol?{instId:symbol}:{})})).map(mapOrder);},
     async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
       if(!/^[A-Z0-9-]{3,40}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isFinite(input.leverage)||input.leverage<1||input.leverage>125) throw new CexError('UNSUPPORTED','okx','Parámetros de contrato inválidos');
       if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','okx','Precio LIMIT inválido');
