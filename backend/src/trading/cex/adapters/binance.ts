@@ -21,7 +21,7 @@ export const createBinance: AdapterFactory = (creds, opts = {}, http) => {
       .map(([k, v]) => [k, String(v)])).toString();
     const signedPath = `${path}?${q}&signature=${binanceSign(creds.apiSecret, q)}`;
     const headers = { 'X-MBX-APIKEY': creds.apiKey };
-    const response = method === 'POST' ? await client.post(signedPath, headers)
+    const response = method === 'POST' ? await client.postOnce(signedPath, headers)
       : method === 'DELETE' ? await client.delete(signedPath, headers) : await client.get(signedPath, headers);
     return check(response.json);
   }
