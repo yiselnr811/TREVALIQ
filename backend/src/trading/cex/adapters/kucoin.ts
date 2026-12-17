@@ -76,7 +76,6 @@ export const createKucoin: AdapterFactory = (creds, opts = {}, http) => {
     async placeSpotOrder(input:PlaceOrderInput):Promise<PlaceOrderResult>{
       if(!/^[A-Z0-9-]{3,30}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0) throw new CexError('UNSUPPORTED','kucoin','Símbolo o cantidad inválidos');
       if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','kucoin','Precio LIMIT inválido');
-      if(input.takeProfit||input.stopLoss) throw new CexError('UNSUPPORTED','kucoin','TP/SL condicionales aún no están integrados para KuCoin Futures.');
       const body:Record<string,unknown>={clientOid:input.clientOrderId,symbol:input.symbol,side:input.side,type:input.type==='market'?'market':'limit',size:String(input.quantity)};
       if(input.type==='limit'){body.price=String(input.price);body.timeInForce='GTC';}
       const r=await signedRequest('POST','/api/v1/orders',{},body);
@@ -90,6 +89,7 @@ export const createKucoin: AdapterFactory = (creds, opts = {}, http) => {
     async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
       if(!/^[A-Z0-9-]{3,40}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>100) throw new CexError('UNSUPPORTED','kucoin','Parámetros de contrato inválidos');
       if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','kucoin','Precio LIMIT inválido');
+      if(input.takeProfit||input.stopLoss) throw new CexError('UNSUPPORTED','kucoin','TP/SL condicionales aún no están integrados para KuCoin Futures.');
       if(input.reduceOnly&&!((input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy'))) throw new CexError('UNSUPPORTED','kucoin','Reduce-only debe cerrar la dirección indicada');
       const body:Record<string,unknown>={clientOid:input.clientOrderId,symbol:input.symbol,marginMode:input.marginMode.toUpperCase(),leverage:input.leverage,positionSide:input.positionMode==='hedge'?input.positionSide.toUpperCase():'BOTH',side:input.side,type:input.type,size:input.quantity,reduceOnly:!!input.reduceOnly};
       if(input.type==='limit'){body.price=String(input.price);body.timeInForce='GTC';}
