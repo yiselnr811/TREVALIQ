@@ -32,7 +32,7 @@ export const createBybit: AdapterFactory = (creds, opts = {}, http) => {
       'X-BAPI-API-KEY': creds.apiKey, 'X-BAPI-TIMESTAMP': ts, 'X-BAPI-RECV-WINDOW': RECV,
       'X-BAPI-SIGN': bybitSign(creds.apiSecret, ts, creds.apiKey, query),
     };
-    const response = method === 'POST' ? await client.post(path, headers, payload)
+    const response = method === 'POST' ? await client.postOnce(path, headers, payload)
       : await client.get(`${path}${query ? '?' + query : ''}`, headers);
     return check(response.json);
   }
