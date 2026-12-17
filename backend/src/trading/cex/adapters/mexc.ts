@@ -50,11 +50,13 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     return check(response.json);
   }
   async function signedFutures(path: string, params: Record<string, string | number> = {}, method:'GET'|'POST'|'DELETE'='GET') {
+    const timestamp=String(Date.now());
+    const bodyText=method==='POST'?JSON.stringify(params):'';
     const sorted=Object.entries(params).sort(([a],[b])=>a.localeCompare(b));
     const query=new URLSearchParams(sorted.map(([k,v])=>[k,String(v)])).toString();
-    const timestamp=String(Date.now());
-    const signature=mexcContractSign(creds.apiSecret,creds.apiKey,timestamp,query);
-    const headers={ApiKey:creds.apiKey,'Request-Time':timestamp,Signature:signature,'Content-Type':'application/json'};
+    const signText=method==='POST'?bodyText:query;
+    const signature=mexcContractSign(creds.apiSecret,creds.apiKey,timestamp,signText);
+    const headers={ApiKey:creds.apiKey,'Request-Time':timestamp,Signature:signature,'Content-Type':'application/json','Recv-Window':'10000'};
     const response=method==='POST'?await futures.postOnce(path,headers,params):method==='DELETE'?await futures.delete(path+(query?'?'+query:''),headers):await futures.get(path+(query?'?'+query:''),headers);
     const json=response.json;
     if (json?.success === false || (json?.code !== undefined && Number(json.code) !== 0)) {
