@@ -31,7 +31,7 @@ export const createKucoin: AdapterFactory = (creds, opts = {}, http) => {
     const ep=path+(q?'?'+q:''); const bodyText=body?JSON.stringify(body):''; const ts=String(Date.now());
     const headers={'KC-API-KEY':creds.apiKey,'KC-API-SIGN':kucoinSign(creds.apiSecret,ts,method,ep,bodyText),
       'KC-API-TIMESTAMP':ts,'KC-API-PASSPHRASE':b64hmac(creds.apiSecret,creds.passphrase!),'KC-API-KEY-VERSION':'2'};
-    const response=method==='POST'?await client.post(ep,headers,body):method==='DELETE'?await client.delete(ep,headers,body):await client.get(ep,headers);
+    const response=method==='POST'?await client.postOnce(ep,headers,body):method==='DELETE'?await client.delete(ep,headers,body):await client.get(ep,headers);
     return check(response.json);
   }
   async function signed(path:string,params:Record<string,string|number>={}) { return signedRequest('GET',path,params); }
