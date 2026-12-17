@@ -248,7 +248,7 @@ public class MainActivity extends Activity {
         card("Estado de transmisión",response.optBoolean("live",false)?"Orden enviada al exchange real":"Respuesta recibida");
         card("ID de orden",data.optString("orderId",data.optString("id","No disponible")));
         card("Par",data.optString("symbol","No disponible"));
-        card("Operación",data.optString("side","No disponible").toUpperCase()+" · "+data.optString("type","No disponible").toUpperCase());
+        card("Operación",formatValue(data.optString("side","No disponible"))+" · "+formatValue(data.optString("type","No disponible")));
         card("Cantidad",data.optString("quantity",data.optString("origQty","No disponible")));
         card("Precio",data.optString("price","Mercado / no reportado"));
         card("Estado en exchange",data.optString("status","Aceptación reportada; consultar órdenes abiertas/historial para estado final"));
@@ -265,11 +265,11 @@ public class MainActivity extends Activity {
                     String symbol=symbolField.getText().toString().trim().toUpperCase();
                     if(!symbol.matches("[A-Z0-9_]{3,30}")){toast("Símbolo no válido.");return;}
                     apiAsync("GET","/cex/connections/"+id+"/"+method+"?symbol="+symbol,null,
-                        obj->renderJson("Resultado MEXC · "+method,obj));
+                        obj->renderJson("MEXC · "+(method.equals("orders")?"Órdenes":method.equals("history")?"Historial":"Consulta"),obj));
                 }).show();
             return;
         }
-        apiAsync("GET","/cex/connections/"+id+"/"+method,null,obj->renderJson("Resultado CEX · "+method,obj));
+        apiAsync("GET","/cex/connections/"+id+"/"+method,null,obj->renderJson(exchange.toUpperCase()+" · "+(method.equals("balances")?"Saldos":method.equals("prices")?"Precios del mercado":method.equals("positions")?"Posiciones abiertas":method.equals("orders")?"Órdenes pendientes":method.equals("history")?"Historial de operaciones":method),obj));
     }
 
 
