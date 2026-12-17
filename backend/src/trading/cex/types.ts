@@ -52,7 +52,7 @@ export interface PlaceContractOrderInput {
   type: 'market'|'limit'; quantity: number; price?: number;
   leverage: number; marginMode: 'isolated'|'cross'; reduceOnly?: boolean;
   takeProfit?: number; stopLoss?: number; clientOrderId: string;
-  contractType?: 'perpetual'|'delivery';
+  contractType?: 'perpetual'|'delivery'; positionMode?: 'one-way'|'hedge';
 }
 
 /** Interfaz común de adaptadores CEX; trading habilitado solo donde el adapter lo implemente. */
