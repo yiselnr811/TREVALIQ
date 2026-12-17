@@ -69,7 +69,7 @@ export const createKucoin: AdapterFactory = (creds, opts = {}, http) => {
       const all = check(json).ticker.map((t: any) => ({ symbol: t.symbol, price: num(t.last) }));
       return symbols?.length ? all.filter((t: Ticker) => symbols.includes(t.symbol)) : all;
     },
-    async getPositions(): Promise<Position[]> { return []; }, // futuros = otro host (fase posterior)
+    async getPositions(): Promise<Position[]> {const r=await signedFutures('GET','/api/v1/positions');return (Array.isArray(r)?r:[]).filter((p:any)=>Number(p.currentQty)!==0).map((p:any)=>({symbol:String(p.symbol),side:Number(p.currentQty)>0?'long':'short',size:Math.abs(num(p.currentQty)),entryPrice:num(p.avgEntryPrice),unrealizedPnl:num(p.unrealisedPnl),leverage:num(p.leverage)}));},
     async getOpenOrders(symbol?: string) {
       return (await signed('/api/v1/orders', { status: 'active', ...(symbol ? { symbol } : {}) })).items.map(mapOrder);
     },
@@ -85,6 +85,7 @@ export const createKucoin: AdapterFactory = (creds, opts = {}, http) => {
       if(!symbol||!orderId) throw new CexError('UNSUPPORTED','kucoin','Símbolo u orderId inválidos');
       return signedRequest('DELETE','/api/v1/orders/'+encodeURIComponent(orderId));
     },
+    async getContractOpenOrders():Promise<Order[]>{const r=await signedFutures('GET','/api/v1/orders?status=active');return (r?.items??[]).map((o:any)=>({id:String(o.id),symbol:o.symbol,side:o.side,type:o.type,status:o.status??'active',price:num(o.price),qty:num(o.size),filledQty:num(o.filledSize),time:num(o.createdAt)}));},
     async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
       if(!/^[A-Z0-9-]{3,40}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>100) throw new CexError('UNSUPPORTED','kucoin','Parámetros de contrato inválidos');
       if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','kucoin','Precio LIMIT inválido');
