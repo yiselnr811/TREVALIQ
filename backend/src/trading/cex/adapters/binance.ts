@@ -103,9 +103,9 @@ export const createBinance: AdapterFactory = (creds, opts = {}, http) => {
       if(!/^[A-Z0-9]{3,30}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>125) throw new CexError('UNSUPPORTED','binance','Parámetros de contrato inválidos');
       if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','binance','Precio LIMIT inválido');
       if(input.reduceOnly&&!((input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy'))) throw new CexError('UNSUPPORTED','binance','Reduce-only debe cerrar la dirección indicada');
-      const p:Record<string,string|number>={symbol:input.symbol,side:input.side.toUpperCase(),type:input.type.toUpperCase(),quantity:input.quantity,newClientOrderId:input.clientOrderId,positionSide:'BOTH'};
+      const p:Record<string,string|number>={symbol:input.symbol,side:input.side.toUpperCase(),type:input.type.toUpperCase(),quantity:input.quantity,newClientOrderId:input.clientOrderId,positionSide:input.positionMode==='hedge'?(input.positionSide==='long'?'LONG':'SHORT'):'BOTH'};
       if(input.type==='limit'){p.price=Number(input.price);p.timeInForce='GTC';}
-      if(input.reduceOnly) p.reduceOnly='true';
+      if(input.reduceOnly&&input.positionMode!=='hedge') p.reduceOnly='true';
       const r=await futuresSigned('POST','/fapi/v1/order',p);
       return {orderId:String(r.orderId),symbol:String(r.symbol),side:input.side,type:String(r.type),status:String(r.status),price:num(r.price)||input.price,quantity:num(r.origQty)||input.quantity,clientOrderId:String(r.clientOrderId??input.clientOrderId)};
     },
