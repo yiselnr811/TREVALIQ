@@ -82,7 +82,7 @@ const routes: FastifyPluginAsync = async (app) => {
         price:b.price===undefined?undefined:Number(b.price),leverage:Number(b.leverage),marginMode:b.marginMode,
         reduceOnly:b.reduceOnly===true,takeProfit:b.takeProfit===undefined?undefined:Number(b.takeProfit),
         stopLoss:b.stopLoss===undefined?undefined:Number(b.stopLoss),clientOrderId:String(b.clientOrderId),
-        contractType:b.contractType==='delivery'?'delivery':'perpetual'});
+        contractType:b.contractType==='delivery'?'delivery':'perpetual',positionMode:b.positionMode==='hedge'?'hedge':'one-way'});
       return reply.code(201).send({data:result,live:true,product:'perpetual'});
     }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error enviando orden de contrato"}});}
   });
