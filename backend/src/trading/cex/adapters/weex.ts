@@ -14,7 +14,7 @@ const mapPosition = (p: any): Position => ({
   unrealizedPnl: num(p.unrealizePnl), leverage: num(p.leverage),
 });
 
-/** WEEX read-only adapter. Spot y Futures usan dominios separados; solo GET. */
+/** WEEX Spot: lectura, creación y cancelación de órdenes; Futures permanece solo lectura. */
 export const createWeex: AdapterFactory = (creds, _opts = {}, http) => {
   if (!creds.passphrase) throw new CexError('AUTH', 'weex', 'WEEX requiere API Passphrase');
   const spot = http ?? new HttpClient({
@@ -37,7 +37,7 @@ export const createWeex: AdapterFactory = (creds, _opts = {}, http) => {
   const adapter: ExchangeAdapter = {
     id: 'weex',
     capabilities: {
-      balances: true, prices: true, positions: true, orders: false,
+      balances: true, prices: true, positions: true, orders: true,
       permissionIntrospection: false, sandbox: false, passphraseRequired: true,
     },
     async getPermissions(): Promise<PermissionReport> {
