@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { CexError } from '../errors';
 import { HttpClient, RateLimiter, num } from '../http';
-import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker } from '../types';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult } from '../types';
 
 const b64hmac = (secret: string, s: string) => createHmac('sha256', secret).update(s).digest('base64');
 export const kucoinSign = (secret: string, ts: string, method: string, endpoint: string, body = '') =>
@@ -26,16 +26,15 @@ export const createKucoin: AdapterFactory = (creds, opts = {}, http) => {
     if (c === '429000') throw new CexError('RATE_LIMIT', 'kucoin', 'Límite de frecuencia');
     throw new CexError('EXCHANGE', 'kucoin', `Error ${c}`);
   }
-  async function signed(path: string, params: Record<string, string | number> = {}) {
-    const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
-    const ep = path + (q ? '?' + q : '');
-    const ts = String(Date.now());
-    return check((await client.get(ep, {
-      'KC-API-KEY': creds.apiKey, 'KC-API-SIGN': kucoinSign(creds.apiSecret, ts, 'GET', ep),
-      'KC-API-TIMESTAMP': ts, 'KC-API-PASSPHRASE': b64hmac(creds.apiSecret, creds.passphrase!),
-      'KC-API-KEY-VERSION': '2',
-    })).json);
+  async function signedRequest(method:'GET'|'POST'|'DELETE',path:string,params:Record<string,string|number>={},body?:Record<string,unknown>) {
+    const q=new URLSearchParams(Object.entries(params).map(([k,v])=>[k,String(v)])).toString();
+    const ep=path+(q?'?'+q:''); const bodyText=body?JSON.stringify(body):''; const ts=String(Date.now());
+    const headers={'KC-API-KEY':creds.apiKey,'KC-API-SIGN':kucoinSign(creds.apiSecret,ts,method,ep,bodyText),
+      'KC-API-TIMESTAMP':ts,'KC-API-PASSPHRASE':b64hmac(creds.apiSecret,creds.passphrase!),'KC-API-KEY-VERSION':'2'};
+    const response=method==='POST'?await client.post(ep,headers,body):method==='DELETE'?await client.delete(ep,headers,body):await client.get(ep,headers);
+    return check(response.json);
   }
+  async function signed(path:string,params:Record<string,string|number>={}) { return signedRequest('GET',path,params); }
 
   const a: ExchangeAdapter = {
     id: 'kucoin',
@@ -66,6 +65,18 @@ export const createKucoin: AdapterFactory = (creds, opts = {}, http) => {
     async getPositions(): Promise<Position[]> { return []; }, // futuros = otro host (fase posterior)
     async getOpenOrders(symbol?: string) {
       return (await signed('/api/v1/orders', { status: 'active', ...(symbol ? { symbol } : {}) })).items.map(mapOrder);
+    },
+    async placeSpotOrder(input:PlaceOrderInput):Promise<PlaceOrderResult>{
+      if(!/^[A-Z0-9-]{3,30}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0) throw new CexError('UNSUPPORTED','kucoin','Símbolo o cantidad inválidos');
+      if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','kucoin','Precio LIMIT inválido');
+      const body:Record<string,unknown>={clientOid:input.clientOrderId,symbol:input.symbol,side:input.side,type:input.type==='market'?'market':'limit',size:String(input.quantity)};
+      if(input.type==='limit'){body.price=String(input.price);body.timeInForce='GTC';}
+      const r=await signedRequest('POST','/api/v1/orders',{},body);
+      return {orderId:String(r.orderId),symbol:input.symbol,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
+    },
+    async cancelSpotOrder(symbol:string,orderId:string):Promise<unknown>{
+      if(!symbol||!orderId) throw new CexError('UNSUPPORTED','kucoin','Símbolo u orderId inválidos');
+      return signedRequest('DELETE','/api/v1/orders/'+encodeURIComponent(orderId));
     },
     async getOrderHistory(q = {}) {
       return (await signed('/api/v1/orders', { status: 'done', pageSize: q.limit ?? 50,
