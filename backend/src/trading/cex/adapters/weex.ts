@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { CexError } from '../errors';
 import { HttpClient, RateLimiter, num } from '../http';
-import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult } from '../types';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult, PlaceContractOrderInput } from '../types';
 
 export const weexSign = (secret: string, timestamp: string, method: string, requestPath: string, body = '') =>
   createHmac('sha256', secret)
@@ -86,6 +86,35 @@ export const createWeex: AdapterFactory = (creds, _opts = {}, http) => {
     },
     async getOrderHistory(): Promise<Order[]> {
       throw new CexError('UNSUPPORTED', 'weex', 'Historial de órdenes no está habilitado en esta versión');
+    },
+    async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
+      if(input.contractType==='delivery') throw new CexError('UNSUPPORTED','weex','WEEX integrado para perpetuos; delivery no está habilitado');
+      if(!/^[A-Z0-9]{3,40}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>400) throw new CexError('UNSUPPORTED','weex','Parámetros de contrato inválidos');
+      if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','weex','Precio LIMIT inválido');
+      const opening=(input.positionSide==='long'&&input.side==='buy')||(input.positionSide==='short'&&input.side==='sell');
+      const closing=(input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy');
+      if(input.reduceOnly&&!closing) throw new CexError('UNSUPPORTED','weex','Reduce-only debe cerrar la dirección indicada');
+      if(!input.reduceOnly&&!opening) throw new CexError('UNSUPPORTED','weex','La dirección no coincide con la posición que se desea abrir');
+      const body:Record<string,unknown>={symbol:input.symbol,side:input.side.toUpperCase(),positionSide:input.positionSide.toUpperCase(),type:input.type.toUpperCase(),quantity:String(input.quantity),newClientOrderId:input.clientOrderId,reduceOnly:!!input.reduceOnly,timeInForce:'GTC'};
+      if(input.type==='limit') body.price=String(input.price);
+      if(input.takeProfit) body.tpTriggerPrice=String(input.takeProfit);
+      if(input.stopLoss) body.slTriggerPrice=String(input.stopLoss);
+      const r=await request(futures,'/capi/v3/order','POST',body);
+      if(r?.success===false) throw new CexError('EXCHANGE','weex','WEEX rechazó la orden: '+String(r.errorMessage??r.errorCode??'error'));
+      return {orderId:String(r.orderId??''),symbol:input.symbol,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
+    },
+    async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{
+      const path='/capi/v3/order?symbol='+encodeURIComponent(symbol)+'&orderId='+encodeURIComponent(orderId);
+      const r=await request(futures,path,'DELETE');
+      if(r?.success===false) throw new CexError('EXCHANGE','weex','WEEX rechazó la cancelación: '+String(r.errorMessage??r.errorCode??'error'));
+      return r;
+    },
+    async setContractLeverage(symbol:string,leverage:number,marginMode:'isolated'|'cross'):Promise<unknown>{
+      if(!Number.isInteger(leverage)||leverage<1||leverage>400) throw new CexError('UNSUPPORTED','weex','Apalancamiento fuera de rango');
+      const body:Record<string,unknown>={symbol,marginType:marginMode==='isolated'?'ISOLATED':'CROSSED'};
+      if(marginMode==='cross') body.crossLeverage=String(leverage);
+      else {body.isolatedLongLeverage=String(leverage);body.isolatedShortLeverage=String(leverage);}
+      return request(futures,'/capi/v3/account/leverage','POST',body);
     },    async placeSpotOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
       if (!/^[A-Z0-9]{3,30}$/.test(input.symbol) || !Number.isFinite(input.quantity) || input.quantity <= 0) throw new CexError('UNSUPPORTED','weex','Símbolo o cantidad inválidos');
       if (input.type === 'limit' && (!Number.isFinite(input.price) || Number(input.price) <= 0)) throw new CexError('UNSUPPORTED','weex','Precio LIMIT inválido');
