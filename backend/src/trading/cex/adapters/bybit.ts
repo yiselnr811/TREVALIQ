@@ -90,6 +90,7 @@ export const createBybit: AdapterFactory = (creds, opts = {}, http) => {
       if(!/^[A-Z0-9]{3,30}$/.test(symbol)||!orderId.trim()) throw new CexError('UNSUPPORTED','bybit','Símbolo u orderId inválidos');
       return signedRequest('POST','/v5/order/cancel',{category:'spot',symbol,orderId});
     },
+    async getContractOpenOrders(symbol?:string):Promise<Order[]>{const r=await signed('/v5/order/realtime',{category:'linear',...(symbol?{symbol}:{})});return (r.list??[]).map(mapOrder);},
     async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
       if(!/^[A-Z0-9]{3,30}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>125) throw new CexError('UNSUPPORTED','bybit','Parámetros de contrato inválidos');
       if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','bybit','Precio LIMIT inválido');
