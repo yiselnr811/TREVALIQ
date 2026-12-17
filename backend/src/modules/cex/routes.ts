@@ -97,6 +97,21 @@ const routes: FastifyPluginAsync = async (app) => {
     }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error cancelando orden de contrato"}});}
   });
 
+  app.get("/connections/:id/contracts/positions", { preHandler: requireAuth }, async (req: any, reply) => {
+    try {
+      const adapter:any=await service().adapter(req.params.id,uid(req));
+      return {data:await adapter.getPositions(),product:'contracts'};
+    }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error consultando posiciones"}});}
+  });
+
+  app.get("/connections/:id/contracts/orders", { preHandler: requireAuth }, async (req: any, reply) => {
+    try {
+      const adapter:any=await service().adapter(req.params.id,uid(req));
+      if(typeof adapter.getContractOpenOrders!=='function') return reply.code(501).send({error:{message:"Consulta de órdenes abiertas de contratos no disponible para este exchange."}});
+      return {data:await adapter.getContractOpenOrders(req.query?.symbol?String(req.query.symbol).toUpperCase():undefined),product:'contracts'};
+    }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error consultando órdenes de contratos"}});}
+  });
+
   app.post("/connections/:id/contracts/leverage", { preHandler: requireAuth }, async (req: any, reply) => {
     try {
       const b=req.body??{};
