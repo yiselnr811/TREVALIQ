@@ -28,7 +28,7 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     exchange: 'mexc', baseUrl: 'https://api.mexc.com', limiter: new RateLimiter(5, 5),
   });
   const futures = new HttpClient({
-    exchange: 'mexc', baseUrl: 'https://contract.mexc.com', limiter: new RateLimiter(5, 5),
+    exchange: 'mexc', baseUrl: 'https://api.mexc.com', limiter: new RateLimiter(5, 5),
   });
 
   function check(j: any): any {
@@ -159,7 +159,8 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
       return {orderId:String(r.orderId??r.orderIdStr??''),symbol:input.symbol,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
     },
     async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{
-      return signedFutures('/api/v1/private/order/cancel',{orderIds:[orderId] as any},'POST');
+      const r=await signedFutures('/api/v1/private/order/cancel',{orderIds:[orderId] as any},'POST');
+      const item=Array.isArray(r)?r[0]:r;if(item?.errorCode&&Number(item.errorCode)!==0) throw new CexError('EXCHANGE','mexc','MEXC no pudo cancelar la orden de contrato: '+String(item.errorMsg??item.errorCode));return r;
     },
     async getOrderHistory(q = {}): Promise<Order[]> {
       if (!q.symbol) throw new CexError('UNSUPPORTED', 'mexc', 'MEXC requiere symbol para consultar el historial');
