@@ -63,6 +63,52 @@ const routes: FastifyPluginAsync = async (app) => {
     } catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error al enviar orden"}});}
   });
 
+  app.post("/connections/:id/contracts/orders", { preHandler: requireAuth }, async (req: any, reply) => {
+    try {
+      const b=req.body??{};
+      if(b.confirmLive!==true) return reply.code(400).send({error:{message:"Se requiere confirmLive=true para operar contratos reales."}});
+      const side=String(b.side??'').toLowerCase(), positionSide=String(b.positionSide??'').toLowerCase(), type=String(b.type??'').toLowerCase();
+      if(!b.symbol||!['buy','sell'].includes(side)||!['long','short'].includes(positionSide)||!['market','limit'].includes(type)||
+        !Number.isFinite(Number(b.quantity))||Number(b.quantity)<=0||!Number.isInteger(Number(b.leverage))||Number(b.leverage)<1||
+        !['isolated','cross'].includes(String(b.marginMode))||!b.clientOrderId)
+        return reply.code(400).send({error:{message:"Parámetros de contrato inválidos."}});
+      if(type==='limit'&&(!Number.isFinite(Number(b.price))||Number(b.price)<=0))
+        return reply.code(400).send({error:{message:"Una orden LIMIT requiere precio positivo."}});
+      for(const k of ['takeProfit','stopLoss']) if(b[k]!==undefined&&(!Number.isFinite(Number(b[k]))||Number(b[k])<=0))
+        return reply.code(400).send({error:{message:k+" debe ser un precio positivo."}});
+      const adapter:any=await service().adapter(req.params.id,uid(req));
+      if(typeof adapter.placeContractOrder!=='function') return reply.code(501).send({error:{message:"Futuros/Perpetuos no implementados para este exchange."}});
+      const result=await adapter.placeContractOrder({symbol:String(b.symbol).toUpperCase(),side,positionSide,type,quantity:Number(b.quantity),
+        price:b.price===undefined?undefined:Number(b.price),leverage:Number(b.leverage),marginMode:b.marginMode,
+        reduceOnly:b.reduceOnly===true,takeProfit:b.takeProfit===undefined?undefined:Number(b.takeProfit),
+        stopLoss:b.stopLoss===undefined?undefined:Number(b.stopLoss),clientOrderId:String(b.clientOrderId),
+        contractType:b.contractType==='delivery'?'delivery':'perpetual'});
+      return reply.code(201).send({data:result,live:true,product:'perpetual'});
+    }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error enviando orden de contrato"}});}
+  });
+
+  app.delete("/connections/:id/contracts/orders/:orderId", { preHandler: requireAuth }, async (req: any, reply) => {
+    try {
+      const symbol=String(req.query?.symbol??"").toUpperCase();
+      if(!symbol) return reply.code(400).send({error:{message:"El parámetro symbol es obligatorio."}});
+      const adapter:any=await service().adapter(req.params.id,uid(req));
+      if(typeof adapter.cancelContractOrder!=='function') return reply.code(501).send({error:{message:"Cancelación de contratos no implementada."}});
+      return {data:await adapter.cancelContractOrder(symbol,String(req.params.orderId)),live:true};
+    }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error cancelando orden de contrato"}});}
+  });
+
+  app.post("/connections/:id/contracts/leverage", { preHandler: requireAuth }, async (req: any, reply) => {
+    try {
+      const b=req.body??{};
+      if(b.confirmLive!==true) return reply.code(400).send({error:{message:"Se requiere confirmLive=true para cambiar el apalancamiento real."}});
+      if(!b.symbol||!Number.isInteger(Number(b.leverage))||Number(b.leverage)<1||!['isolated','cross'].includes(String(b.marginMode)))
+        return reply.code(400).send({error:{message:"Símbolo, leverage entero y marginMode válido son obligatorios."}});
+      const adapter:any=await service().adapter(req.params.id,uid(req));
+      if(typeof adapter.setContractLeverage!=='function') return reply.code(501).send({error:{message:"Cambio de leverage independiente no disponible para este exchange; configura el leverage en la orden."}});
+      return {data:await adapter.setContractLeverage(String(b.symbol).toUpperCase(),Number(b.leverage),b.marginMode),live:true};
+    }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error cambiando leverage"}});}
+  });
+
   app.delete("/connections/:id/orders/:orderId", { preHandler: requireAuth }, async (req: any, reply) => {
     try {
       const symbol=String(req.query?.symbol??"").toUpperCase();
