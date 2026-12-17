@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { CexError } from '../errors';
 import { HttpClient, RateLimiter, num } from '../http';
-import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult } from '../types';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult, PlaceContractOrderInput } from '../types';
 
 export const binanceSign = (secret: string, query: string) =>
   createHmac('sha256', secret).update(query).digest('hex');
@@ -27,6 +27,15 @@ export const createBinance: AdapterFactory = (creds, opts = {}, http) => {
   }
   async function signed(path: string, params: Record<string, string | number> = {}) {
     return signedRequest('GET', path, params);
+  }
+  const futuresBase=opts.sandbox?'https://testnet.binancefuture.com':'https://fapi.binance.com';
+  const futuresClient=new HttpClient({exchange:'binance',baseUrl:futuresBase,limiter:new RateLimiter(8,10)});
+  async function futuresSigned(method:'GET'|'POST'|'DELETE',path:string,params:Record<string,string|number>={}){
+    const q=new URLSearchParams(Object.entries({...params,recvWindow:5000,timestamp:Date.now()}).map(([k,v])=>[k,String(v)])).toString();
+    const response=method==='POST'?await futuresClient.postOnce(path+'?'+q+'&signature='+binanceSign(creds.apiSecret,q),{'X-MBX-APIKEY':creds.apiKey})
+      :method==='DELETE'?await futuresClient.delete(path+'?'+q+'&signature='+binanceSign(creds.apiSecret,q),{'X-MBX-APIKEY':creds.apiKey})
+      :await futuresClient.get(path+'?'+q+'&signature='+binanceSign(creds.apiSecret,q),{'X-MBX-APIKEY':creds.apiKey});
+    return check(response.json);
   }
   async function pub(path: string) { return check((await client.get(path)).json); }
 
@@ -88,6 +97,23 @@ export const createBinance: AdapterFactory = (creds, opts = {}, http) => {
     async cancelSpotOrder(symbol:string,orderId:string):Promise<unknown> {
       if(!/^[A-Z0-9]{3,30}$/.test(symbol)||!orderId.trim()) throw new CexError('UNSUPPORTED','binance','Símbolo u orderId inválidos');
       return signedRequest('DELETE','/api/v3/order',{symbol,orderId});
+    },
+    async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
+      if(input.contractType==='delivery') throw new CexError('UNSUPPORTED','binance','Esta integración habilita USD-M perpetuos; COIN-M y delivery requieren adaptador separado');
+      if(!/^[A-Z0-9]{3,30}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>125) throw new CexError('UNSUPPORTED','binance','Parámetros de contrato inválidos');
+      if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','binance','Precio LIMIT inválido');
+      if(input.reduceOnly&&!((input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy'))) throw new CexError('UNSUPPORTED','binance','Reduce-only debe cerrar la dirección indicada');
+      const p:Record<string,string|number>={symbol:input.symbol,side:input.side.toUpperCase(),type:input.type.toUpperCase(),quantity:input.quantity,newClientOrderId:input.clientOrderId,positionSide:'BOTH'};
+      if(input.type==='limit'){p.price=Number(input.price);p.timeInForce='GTC';}
+      if(input.reduceOnly) p.reduceOnly='true';
+      const r=await futuresSigned('POST','/fapi/v1/order',p);
+      return {orderId:String(r.orderId),symbol:String(r.symbol),side:input.side,type:String(r.type),status:String(r.status),price:num(r.price)||input.price,quantity:num(r.origQty)||input.quantity,clientOrderId:String(r.clientOrderId??input.clientOrderId)};
+    },
+    async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{return futuresSigned('DELETE','/fapi/v1/order',{symbol,orderId});},
+    async setContractLeverage(symbol:string,leverage:number,marginMode:'isolated'|'cross'):Promise<unknown>{
+      if(!Number.isInteger(leverage)||leverage<1||leverage>125) throw new CexError('UNSUPPORTED','binance','Apalancamiento fuera de rango');
+      try{await futuresSigned('POST','/fapi/v1/marginType',{symbol,marginType:marginMode==='isolated'?'ISOLATED':'CROSSED'});}catch(e:any){if(!/No need to change margin type| -4046/.test(String(e?.message))) throw e;}
+      return futuresSigned('POST','/fapi/v1/leverage',{symbol,leverage});
     },
     async getOrderHistory(q = {}) {
       if (!q.symbol) throw new CexError('UNSUPPORTED', 'binance', 'Binance requiere symbol para el historial');
