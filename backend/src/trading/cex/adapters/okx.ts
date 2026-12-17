@@ -35,7 +35,7 @@ export const createOkx: AdapterFactory = (creds, opts = {}, http) => {
       'OK-ACCESS-TIMESTAMP':ts,'OK-ACCESS-PASSPHRASE':creds.passphrase!,
     };
     if(opts.sandbox) h['x-simulated-trading']='1';
-    const response=method==='POST'?await client.post(full,h,body):await client.get(full,h);
+    const response=method==='POST'?await client.postOnce(full,h,body):await client.get(full,h);
     return check(response.json);
   }
   async function signed(path:string,params:Record<string,string|number>={}) { return signedRequest('GET',path,params); }
