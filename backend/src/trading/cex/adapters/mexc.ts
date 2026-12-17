@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { CexError } from '../errors';
 import { HttpClient, RateLimiter, num } from '../http';
-import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult } from '../types';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult, PlaceContractOrderInput } from '../types';
 
 export const mexcSign = (secret: string, query: string) =>
   createHmac('sha256', secret).update(query).digest('hex');
@@ -49,15 +49,14 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     const response = method === 'POST' ? await spot.postOnce(signedPath, headers) : method === 'DELETE' ? await spot.delete(signedPath, headers) : await spot.get(signedPath, headers);
     return check(response.json);
   }
-  async function signedFutures(path: string, params: Record<string, string | number> = {}) {
-    const sorted = Object.entries(params).sort(([a], [b]) => a.localeCompare(b));
-    const query = new URLSearchParams(sorted.map(([k, v]) => [k, String(v)])).toString();
-    const timestamp = String(Date.now());
-    const signature = mexcContractSign(creds.apiSecret, creds.apiKey, timestamp, query);
-    const { json } = await futures.get(`${path}${query ? `?${query}` : ''}`, {
-      ApiKey: creds.apiKey, 'Request-Time': timestamp, Signature: signature,
-      'Content-Type': 'application/json',
-    });
+  async function signedFutures(path: string, params: Record<string, string | number> = {}, method:'GET'|'POST'|'DELETE'='GET') {
+    const sorted=Object.entries(params).sort(([a],[b])=>a.localeCompare(b));
+    const query=new URLSearchParams(sorted.map(([k,v])=>[k,String(v)])).toString();
+    const timestamp=String(Date.now());
+    const signature=mexcContractSign(creds.apiSecret,creds.apiKey,timestamp,query);
+    const headers={ApiKey:creds.apiKey,'Request-Time':timestamp,Signature:signature,'Content-Type':'application/json'};
+    const response=method==='POST'?await futures.postOnce(path,headers,params):method==='DELETE'?await futures.delete(path+(query?'?'+query:''),headers):await futures.get(path+(query?'?'+query:''),headers);
+    const json=response.json;
     if (json?.success === false || (json?.code !== undefined && Number(json.code) !== 0)) {
       if (/api.?key|sign|permission|auth/i.test(String(json?.message ?? '')))
         throw new CexError('PERMISSION', 'mexc', 'API Futures sin permiso de lectura o firma inválida');
@@ -139,6 +138,25 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     async cancelSpotOrder(symbol:string,orderId:string):Promise<unknown> {
       if(!/^[A-Z0-9]{3,30}$/.test(symbol)||!orderId.trim()) throw new CexError('UNSUPPORTED','mexc','Símbolo u orderId inválidos');
       return signedSpot('/api/v3/order',{symbol,orderId},'DELETE');
+    },
+    async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
+      if(input.contractType==='delivery') throw new CexError('UNSUPPORTED','mexc','MEXC API integrado para contratos perpetuos; delivery no está habilitado');
+      if(!/^[A-Z0-9_]{3,40}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>200) throw new CexError('UNSUPPORTED','mexc','Parámetros de contrato inválidos');
+      if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','mexc','Precio LIMIT inválido');
+      const opening=(input.positionSide==='long'&&input.side==='buy')||(input.positionSide==='short'&&input.side==='sell');
+      const closing=(input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy');
+      if(input.reduceOnly&&!closing) throw new CexError('UNSUPPORTED','mexc','Reduce-only debe cerrar la dirección indicada');
+      if(!input.reduceOnly&&!opening) throw new CexError('UNSUPPORTED','mexc','La dirección no coincide con la posición que se desea abrir');
+      const body:Record<string,string|number>={symbol:input.symbol,price:input.type==='market'?0:Number(input.price??0),vol:input.quantity,
+        leverage:input.leverage,side:input.reduceOnly?(input.positionSide==='long'?4:2):(input.positionSide==='long'?1:3),
+        type:input.type==='market'?5:1,openType:input.marginMode==='isolated'?1:2,externalOid:input.clientOrderId};
+      if(input.takeProfit) body.takeProfitPrice=input.takeProfit;
+      if(input.stopLoss) body.stopLossPrice=input.stopLoss;
+      const r=await signedFutures('/api/v1/private/order/create',body,'POST');
+      return {orderId:String(r.orderId??r.orderIdStr??''),symbol:input.symbol,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
+    },
+    async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{
+      return signedFutures('/api/v1/private/order/cancel',{orderId},'POST');
     },
     async getOrderHistory(q = {}): Promise<Order[]> {
       if (!q.symbol) throw new CexError('UNSUPPORTED', 'mexc', 'MEXC requiere symbol para consultar el historial');
