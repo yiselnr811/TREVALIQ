@@ -75,7 +75,7 @@ export class HttpClient {
         try {
           res = await f(this.o.baseUrl + pathAndQuery, { method, headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: ctrl.signal });
         } finally { clearTimeout(timer); }
-        const body = await res.text();
+        const responseText = await res.text();
         if (res.status === 429 || res.status === 418) {
           const ra = Number(res.headers.get('retry-after')) * 1000 || 1000 * 2 ** attempt;
           if (attempt < max) { await sleep(ra); continue; }
@@ -89,7 +89,7 @@ export class HttpClient {
           throw lastErr;
         }
         let json: any;
-        try { json = body ? JSON.parse(body) : {}; } catch {
+        try { json = responseText ? JSON.parse(responseText) : {}; } catch {
           throw new CexError('EXCHANGE', this.o.exchange, `Respuesta no válida (${res.status})`);
         }
         return { status: res.status, json };
