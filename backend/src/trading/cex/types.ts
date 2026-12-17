@@ -71,6 +71,7 @@ export interface ExchangeAdapter {
   placeContractOrder?(input: PlaceContractOrderInput): Promise<PlaceOrderResult>;
   cancelContractOrder?(symbol: string, orderId: string): Promise<unknown>;
   setContractLeverage?(symbol: string, leverage: number, marginMode: 'isolated'|'cross'): Promise<unknown>;
+  getContractOpenOrders?(symbol?: string): Promise<Order[]>;
 }
 
 export type AdapterFactory = (
