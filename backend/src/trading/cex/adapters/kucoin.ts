@@ -89,16 +89,12 @@ export const createKucoin: AdapterFactory = (creds, opts = {}, http) => {
       if(!/^[A-Z0-9-]{3,40}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>100) throw new CexError('UNSUPPORTED','kucoin','Parámetros de contrato inválidos');
       if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','kucoin','Precio LIMIT inválido');
       if(input.reduceOnly&&!((input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy'))) throw new CexError('UNSUPPORTED','kucoin','Reduce-only debe cerrar la dirección indicada');
-      const body:Record<string,unknown>={clientOid:input.clientOrderId,symbol:input.symbol,marginMode:input.marginMode.toUpperCase(),leverage:input.leverage,positionSide:'BOTH',side:input.side,type:input.type,size:input.quantity,reduceOnly:!!input.reduceOnly};
+      const body:Record<string,unknown>={clientOid:input.clientOrderId,symbol:input.symbol,marginMode:input.marginMode.toUpperCase(),leverage:input.leverage,positionSide:input.positionMode==='hedge'?input.positionSide.toUpperCase():'BOTH',side:input.side,type:input.type,size:input.quantity,reduceOnly:!!input.reduceOnly};
       if(input.type==='limit'){body.price=String(input.price);body.timeInForce='GTC';}
       const r=await signedFutures('POST','/api/v1/orders',body);
       return {orderId:String(r.orderId),symbol:input.symbol,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
     },
     async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{return signedFutures('DELETE','/api/v1/orders/'+encodeURIComponent(orderId));},
-    async setContractLeverage(symbol:string,leverage:number,marginMode:'isolated'|'cross'):Promise<unknown>{
-      if(!Number.isInteger(leverage)||leverage<1||leverage>100) throw new CexError('UNSUPPORTED','kucoin','Apalancamiento fuera de rango');
-      return {note:'KuCoin Futures aplica leverage y marginMode en cada orden de apertura; no se ejecutó cambio global de posición.'};
-    },
     async getOrderHistory(q = {}) {
       return (await signed('/api/v1/orders', { status: 'done', pageSize: q.limit ?? 50,
         ...(q.symbol ? { symbol: q.symbol } : {}) })).items.map(mapOrder);
