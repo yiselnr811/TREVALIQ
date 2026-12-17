@@ -78,6 +78,7 @@ const routes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({error:{message:k+" debe ser un precio positivo."}});
       const adapter:any=await service().adapter(req.params.id,uid(req));
       if(typeof adapter.placeContractOrder!=='function') return reply.code(501).send({error:{message:"Futuros/Perpetuos no implementados para este exchange."}});
+      if(typeof adapter.setContractLeverage==='function') await adapter.setContractLeverage(String(b.symbol).toUpperCase(),Number(b.leverage),b.marginMode);
       const result=await adapter.placeContractOrder({symbol:String(b.symbol).toUpperCase(),side,positionSide,type,quantity:Number(b.quantity),
         price:b.price===undefined?undefined:Number(b.price),leverage:Number(b.leverage),marginMode:b.marginMode,
         reduceOnly:b.reduceOnly===true,takeProfit:b.takeProfit===undefined?undefined:Number(b.takeProfit),
