@@ -124,9 +124,10 @@ public class MainActivity extends Activity {
     }
 
     private void cexPage() {
-        content.addView(text("Exchanges centralizados",23,white,true));
-        content.addView(text("Para operar, habilita trading en la API key. Retiros y transferencias deben permanecer deshabilitados.",13,muted,false));
-        exchangeSpinner=spinner(new String[]{"binance","bybit","kucoin","okx","mexc","weex"});
+        content.addView(text("CEX · Exchanges centralizados",23,white,true));
+        content.addView(text("CEX significa exchange centralizado: una empresa administra la plataforma y sus operaciones. Selecciona Binance, Bybit, KuCoin, OKX, MEXC o WEEX. SPOT es compra/venta directa de la moneda; FUTUROS/PERPETUOS son contratos sobre el precio y pueden implicar apalancamiento y liquidación.",14,muted,false));
+        content.addView(text("Para operar, habilita únicamente permiso de trading en la API Key. Desactiva retiros y transferencias. TREVALIQ indicará el exchange, protocolo y red activos en las consultas y confirmaciones.",13,muted,false));
+        exchangeSpinner=spinner(new String[]{"Binance","Bybit","KuCoin","OKX","MEXC","WEEX"});
         content.addView(exchangeSpinner);
         cexKeyField=field("API Key"); cexSecretField=field("API Secret"); cexSecretField.setInputType(129); cexPassField=field("Passphrase (WEEX obligatoria; OKX/KuCoin si aplica)"); cexPassField.setInputType(129);
         content.addView(cexKeyField); content.addView(cexSecretField); content.addView(cexPassField);
@@ -137,7 +138,7 @@ public class MainActivity extends Activity {
             String key=cexKeyField.getText().toString().trim(), secret=cexSecretField.getText().toString(), pass=cexPassField.getText().toString();
             if(key.isEmpty()||secret.isEmpty()){toast("API Key y API Secret son obligatorios.");return;}
             JSONObject body=new JSONObject();
-            try{body.put("exchange",exchangeSpinner.getSelectedItem().toString());body.put("apiKey",key);body.put("apiSecret",secret);if(!pass.isEmpty())body.put("passphrase",pass);body.put("sandbox",false);body.put("attestTrading",true);}catch(Exception ignored){}
+            try{body.put("exchange",exchangeSpinner.getSelectedItem().toString().toLowerCase());body.put("apiKey",key);body.put("apiSecret",secret);if(!pass.isEmpty())body.put("passphrase",pass);body.put("sandbox",false);body.put("attestTrading",true);}catch(Exception ignored){}
             cexKeyField.setText("");cexSecretField.setText("");cexPassField.setText("");
             buttonBusy("/cex/connections",body,true,obj->{toast("Exchange conectado.");loadCex();});
         });
@@ -156,18 +157,18 @@ public class MainActivity extends Activity {
             for(int i=0;i<arr.length();i++){
                 JSONObject c=arr.optJSONObject(i); if(c==null)continue;
                 String id=c.optString("id","");
-                card(c.optString("exchange","Exchange").toUpperCase()+" · "+c.optString("status",""),
+                card("ESTÁS EN: "+c.optString("exchange","Exchange").toUpperCase()+" · Estado: "+c.optString("status","no informado"),
                     "Permisos: "+formatValue(c.optJSONObject("permissions"))+"\nID: "+id);
                 if(!id.isEmpty()){
-                    button("BALANCES · "+c.optString("exchange"),()->fetchCex(id,"balances",c.optString("exchange","")));
-                    button("PRECIOS",()->fetchCex(id,"prices",c.optString("exchange","")));
-                    button("POSICIONES",()->fetchCex(id,"positions",c.optString("exchange","")));
-                    button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders",c.optString("exchange","")));
-                    button("NUEVA ORDEN SPOT REAL",()->showLiveOrderDialog(id,c.optString("exchange","")));
-                    button("POSICIONES FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/positions",null,contractPositions->renderJson("Posiciones de contratos · "+c.optString("exchange",""),contractPositions)));
-                    button("ÓRDENES FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/orders",null,contractOrders->renderJson("Órdenes de contratos · "+c.optString("exchange",""),contractOrders)));
-                    button("NUEVA ORDEN FUTUROS / PERPETUOS",()->showContractOrderDialog(id,c.optString("exchange","")));
-                    button("HISTORIAL",()->fetchCex(id,"history",c.optString("exchange","")));
+                    button("VER SALDOS · "+c.optString("exchange","").toUpperCase(),()->fetchCex(id,"balances",c.optString("exchange","")));
+                    button("VER PRECIOS DEL MERCADO",()->fetchCex(id,"prices",c.optString("exchange","")));
+                    button("VER POSICIONES ABIERTAS",()->fetchCex(id,"positions",c.optString("exchange","")));
+                    button("VER ÓRDENES PENDIENTES",()->fetchCex(id,"orders",c.optString("exchange","")));
+                    button("COMPRAR / VENDER MONEDAS (SPOT)",()->showLiveOrderDialog(id,c.optString("exchange","")));
+                    button("VER POSICIONES EN FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/positions",null,contractPositions->renderJson("Posiciones de contratos · "+c.optString("exchange",""),contractPositions)));
+                    button("VER ÓRDENES PENDIENTES DE FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/orders",null,contractOrders->renderJson("Órdenes de contratos · "+c.optString("exchange",""),contractOrders)));
+                    button("ABRIR / CERRAR POSICIÓN EN FUTUROS / PERPETUOS",()->showContractOrderDialog(id,c.optString("exchange","")));
+                    button("VER HISTORIAL DE OPERACIONES",()->fetchCex(id,"history",c.optString("exchange","")));
                     button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
                 }
             }
@@ -176,7 +177,7 @@ public class MainActivity extends Activity {
 
     private void showLiveOrderDialog(String id,String exchange) {
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
-        EditText symbol=field("Par, ej. BTCUSDT");EditText side=field("Lado: buy o sell");side.setText("buy");EditText type=field("Tipo: market o limit");type.setText("market");EditText qty=field("Cantidad base (decimal)");EditText price=field("Precio LIMIT (solo limit)");EditText cid=field("ID cliente único (idempotencia)");cid.setText("tv-"+System.currentTimeMillis());
+        EditText symbol=field("Par, ej. BTCUSDT");EditText side=field("Operación: buy (comprar) o sell (vender)");side.setText("buy");EditText type=field("Ejecución: market (precio disponible) o limit (tu precio)");type.setText("market");EditText qty=field("Cantidad base (decimal)");EditText price=field("Precio LIMIT (solo limit)");EditText cid=field("ID cliente único (idempotencia)");cid.setText("tv-"+System.currentTimeMillis());
         form.addView(symbol);form.addView(side);form.addView(type);form.addView(qty);form.addView(price);form.addView(cid);
         new android.app.AlertDialog.Builder(this).setTitle("Orden Spot REAL · "+exchange.toUpperCase()).setMessage("Esto enviará una orden real al exchange. Comprueba par, lado, cantidad y precio.").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("REVISAR Y CONFIRMAR", (d,w)->{
             String sym=symbol.getText().toString().trim().toUpperCase(), sd=side.getText().toString().trim().toLowerCase(), tp=type.getText().toString().trim().toLowerCase(), q=qty.getText().toString().trim(), p=price.getText().toString().trim(), clientId=cid.getText().toString().trim();
@@ -276,7 +277,7 @@ public class MainActivity extends Activity {
     private void secureTradingKeysPage() {
         content.addView(text("Trading DEX · custodia local",23,white,true));
         content.addView(text("Las claves se cifran con AES-GCM y Android Keystore. Hyperliquid: usa una API Wallet/Agent previamente autorizada por tu cuenta; la clave maestra no sustituye ese registro. SoDEX: firma EIP-712 local y la cuenta debe tener acceso API habilitado. Uniswap: firma y transmite desde el dispositivo.",13,muted,false));
-        Spinner provider = spinner(new String[]{"Hyperliquid Mainnet","Hyperliquid Testnet","SoDEX Spot Mainnet","SoDEX Perps Mainnet","SoDEX Spot Testnet","SoDEX Perps Testnet","Uniswap EVM"});
+        Spinner provider = spinner(new String[]{"Hyperliquid · Perpetuos · RED REAL","Hyperliquid · Perpetuos · RED DE PRUEBA","SoDEX · Compra/venta Spot · RED REAL","SoDEX · Contratos Perpetuos · RED REAL","SoDEX · Compra/venta Spot · RED DE PRUEBA","SoDEX · Contratos Perpetuos · RED DE PRUEBA","Uniswap · Intercambio de tokens · EVM"});
         content.addView(provider);
         EditText privateKey = field("Clave privada EVM (0x + 64 caracteres hex)");
         privateKey.setInputType(129);
@@ -305,7 +306,7 @@ public class MainActivity extends Activity {
             try {String saved=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+provider.getSelectedItemPosition()); state.setText(saved==null?"Estado: no existe clave guardada":"Estado: clave cifrada disponible"); toast(saved==null?"No hay clave para este servicio.":"Clave local disponible; no se revela.");}
             catch(Exception e){showError(e);}
         });
-        button("CONSULTAR MERCADOS",()->{
+        button("VER MERCADOS Y ACTIVOS DISPONIBLES",()->{
             int selected=provider.getSelectedItemPosition();
             if(selected<=1){
                 apiAsync("GET","/dex/hyperliquid/markets",null,obj->renderJson("Mercados Hyperliquid",obj));
@@ -315,7 +316,7 @@ public class MainActivity extends Activity {
                 io.execute(()->{try{JSONObject result=SoDexTradingService.getPublic(product,testnet,"markets/symbols");runOnUiThread(()->renderJson("Mercados SoDEX "+product.toUpperCase(),result));}catch(Exception e){showError(e);}});
             }
         });
-        button("CONSULTAR BALANCES Y POSICIONES",()->{
+        button("VER SALDOS, ÓRDENES Y POSICIONES",()->{
             int selected=provider.getSelectedItemPosition();
             try {
                 String saved=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+selected);
@@ -336,19 +337,19 @@ public class MainActivity extends Activity {
                 }
             }catch(Exception e){showError(e);}
         });
-        button("PREPARAR ORDEN",()->{
+        button("PREPARAR COMPRA, VENTA O INTERCAMBIO",()->{
             int selected=provider.getSelectedItemPosition();
             if(selected<=1) showHyperliquidOrderDialog(selected);
             else if(selected==6) showUniswapSwapDialog();
             else showSoDexOrderDialog(selected,apiKeyName.getText().toString().trim());
         });
-        button("CANCELAR ORDEN ABIERTA",()->{
+        button("CANCELAR UNA ORDEN PENDIENTE",()->{
             int selected=provider.getSelectedItemPosition();
             if(selected<=1) showHyperliquidCancelDialog(selected);
             else if(selected==6) toast("En Uniswap no hay órdenes abiertas persistentes en el flujo AMM.");
             else showSoDexCancelDialog(selected,apiKeyName.getText().toString().trim());
         });
-        button("CONFIGURAR APALANCAMIENTO SoDEX PERPS",()->{
+        button("CONFIGURAR APALANCAMIENTO (SoDEX PERPETUOS)",()->{
             int selected=provider.getSelectedItemPosition();
             if(selected==3||selected==5)showSoDexLeverageDialog(selected,apiKeyName.getText().toString().trim());
             else toast("Selecciona SoDEX Perps Mainnet o Testnet.");
@@ -362,8 +363,8 @@ public class MainActivity extends Activity {
         EditText asset=field("Índice asset (perps: meta.universe; spot: 10000 + spotMeta index)");
         EditText size=field("Cantidad base");
         EditText price=field("Precio límite");
-        EditText side=field("Lado: buy o sell"); side.setText("buy");
-        Spinner tif=spinner(new String[]{"Gtc","Ioc","Alo"});
+        EditText side=field("Comprar (buy) o vender (sell)"); side.setText("buy");
+        Spinner tif=spinner(new String[]{"Gtc · Mantener hasta cancelar","Ioc · Ejecutar ahora lo posible y cancelar resto","Alo · Solo publicar en el libro de órdenes"});
         CheckBox reduceOnly=new CheckBox(this);reduceOnly.setText("Reduce-only (solo reducir posición)");reduceOnly.setTextColor(white);
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.addView(coin);form.addView(asset);form.addView(side);form.addView(size);form.addView(price);form.addView(tif);form.addView(reduceOnly);
         boolean testnet=providerIndex==1;
@@ -379,7 +380,7 @@ public class MainActivity extends Activity {
                         try{
                             String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+providerIndex);
                             if(key==null)throw new IllegalStateException("No hay clave guardada para esta red.");
-                            JSONObject result=HyperliquidOrderService.submitLimitOrder(testnet,key,c,ai,sd.equals("buy"),sz,px,reduceOnly.isChecked(),String.valueOf(tif.getSelectedItem()),System.currentTimeMillis(),true);
+                            JSONObject result=HyperliquidOrderService.submitLimitOrder(testnet,key,c,ai,sd.equals("buy"),sz,px,reduceOnly.isChecked(),tif.getSelectedItem().toString().substring(0,3),System.currentTimeMillis(),true);
                             runOnUiThread(()->renderJson("Respuesta Hyperliquid · "+(testnet?"Testnet":"Mainnet"),result));
                         }catch(Exception ex){showError(ex);}
                     })).show();
@@ -691,7 +692,9 @@ public class MainActivity extends Activity {
     }
 
     private void dexPage() {
-        content.addView(text("Seguimiento DEX",23,white,true));
+        content.addView(text("DEX · Exchanges descentralizados",23,white,true));
+        content.addView(text("DEX significa exchange descentralizado: operas desde tu propia wallet mediante protocolos y contratos en una blockchain. Wallet = cartera digital; dirección pública = identificador que puedes compartir, nunca la clave privada. Red = blockchain usada. Swap = cambiar un token por otro. Gas = comisión de red. Slippage = diferencia posible entre precio cotizado y precio final.",14,muted,false));
+        content.addView(text("En perpetuos: LONG gana si el precio sube; SHORT gana si baja. Apalancamiento amplifica ganancias y pérdidas. Mainnet usa fondos reales; Testnet es una red de pruebas.",13,muted,false));
         content.addView(text("Registra solo direcciones públicas. Nunca pegues claves privadas ni frases semilla.",13,muted,false));
         chainSpinner=spinner(new String[]{"ethereum","bsc","arbitrum","base","optimism","polygon","avalanche","zksync","linea","solana"});
         networkSpinner=spinner(new String[]{"mainnet","testnet"});
