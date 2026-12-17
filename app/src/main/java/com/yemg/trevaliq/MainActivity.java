@@ -191,18 +191,18 @@ public class MainActivity extends Activity {
     private void showContractOrderDialog(String id,String exchange) {
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
         EditText symbol=field("Contrato (ej. BTCUSDT / BTC-USDT-SWAP / XBTUSDTM / BTC_USDT)");
-        EditText side=field("Lado: buy o sell");side.setText("buy");
-        EditText positionSide=field("Posición objetivo: long o short");positionSide.setText("long");
-        EditText type=field("Tipo: market o limit");type.setText("market");
-        EditText qty=field("Cantidad de contratos (según unidad del exchange)");
+        EditText side=field("Acción: buy = comprar / sell = vender");side.setText("buy");
+        EditText positionSide=field("Dirección: long = apostar a subida / short = apostar a bajada");positionSide.setText("long");
+        EditText type=field("Tipo: market = precio disponible / limit = precio que indicas");type.setText("market");
+        EditText qty=field("Cantidad de contratos (unidad definida por el exchange)");
         EditText price=field("Precio LIMIT (solo limit)");
-        EditText leverage=field("Apalancamiento entero");leverage.setText("2");
-        EditText margin=field("Margen: isolated o cross");margin.setText("isolated");
-        EditText positionMode=field("Modo: one-way o hedge");positionMode.setText("one-way");
-        EditText takeProfit=field("Take Profit (opcional)");
-        EditText stopLoss=field("Stop Loss (opcional)");
+        EditText leverage=field("Apalancamiento (2x = controlas el doble; aumenta el riesgo)");leverage.setText("2");
+        EditText margin=field("Margen: isolated = separado / cross = compartido");margin.setText("isolated");
+        EditText positionMode=field("Modo: one-way = una dirección / hedge = LONG y SHORT");positionMode.setText("one-way");
+        EditText takeProfit=field("Take Profit = precio objetivo para cerrar con ganancia (opcional)");
+        EditText stopLoss=field("Stop Loss = precio para limitar pérdidas (opcional)");
         EditText cid=field("ID cliente único");cid.setText("tvf-"+System.currentTimeMillis());
-        CheckBox reduceOnly=new CheckBox(this);reduceOnly.setText("Reduce-only (solo reducir/cerrar posición)");reduceOnly.setTextColor(white);
+        CheckBox reduceOnly=new CheckBox(this);reduceOnly.setText("SOLO REDUCIR / CERRAR una posición existente (reduce-only)");reduceOnly.setTextColor(white);
         form.addView(symbol);form.addView(side);form.addView(positionSide);form.addView(type);form.addView(qty);form.addView(price);
         form.addView(leverage);form.addView(margin);form.addView(positionMode);form.addView(takeProfit);form.addView(stopLoss);form.addView(reduceOnly);form.addView(cid);
         new android.app.AlertDialog.Builder(this).setTitle("FUTUROS / PERPETUOS · "+exchange.toUpperCase())
@@ -472,11 +472,11 @@ public class MainActivity extends Activity {
     }
 
     private void showUniswapSwapDialog() {
-        EditText chain=field("Chain ID (1 Ethereum, 56 BNB, 8453 Base, 42161 Arbitrum)");
+        EditText chain=field("Red blockchain ID (1 Ethereum, 56 BNB, 8453 Base, 42161 Arbitrum)");
         EditText tokenIn=field("Token de entrada (contrato ERC-20 o address nativa 0x000...000)");
         EditText tokenOut=field("Token de salida (contrato ERC-20)");
-        EditText amount=field("Cantidad EXACT_INPUT en unidades mínimas del token");
-        EditText slippage=field("Slippage % (ej. 0.5)");slippage.setText("0.5");
+        EditText amount=field("Cantidad de entrada en unidades mínimas del token (valor técnico)");
+        EditText slippage=field("Deslizamiento máximo permitido en % (ej. 0.5)");slippage.setText("0.5");
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         form.addView(chain);form.addView(tokenIn);form.addView(tokenOut);form.addView(amount);form.addView(slippage);
         new android.app.AlertDialog.Builder(this).setTitle("Uniswap · Swap EVM")
@@ -820,9 +820,50 @@ public class MainActivity extends Activity {
         if(value instanceof JSONObject){JSONObject o=(JSONObject)value;StringBuilder s=new StringBuilder();java.util.Iterator<String>it=o.keys();while(it.hasNext()){String k=it.next();if(s.length()>0)s.append(" · ");s.append(humanLabel(k)).append(": ").append(formatValue(o.opt(k)));}return s.length()==0?"Sin datos":s.toString();}
         if(value instanceof JSONArray){JSONArray a=(JSONArray)value;StringBuilder s=new StringBuilder();for(int i=0;i<a.length();i++){if(s.length()>0)s.append("\\n");s.append("• ").append(formatValue(a.opt(i)));}return s.length()==0?"Sin elementos":s.toString();}
         if(value instanceof Boolean)return ((Boolean)value)?"Sí":"No";
-        String raw=String.valueOf(value);if(raw.equalsIgnoreCase("connected"))return "Conectado";if(raw.equalsIgnoreCase("active"))return "Activo";if(raw.equalsIgnoreCase("error"))return "Error";return raw;
+        String raw=String.valueOf(value);if(raw.equalsIgnoreCase("connected"))return "Conectado";
+        if(raw.equalsIgnoreCase("active")||raw.equalsIgnoreCase("open"))return "Abierto / activo";
+        if(raw.equalsIgnoreCase("error")||raw.equalsIgnoreCase("rejected"))return "Error / rechazado";
+        if(raw.equalsIgnoreCase("buy"))return "Comprar";
+        if(raw.equalsIgnoreCase("sell"))return "Vender";
+        if(raw.equalsIgnoreCase("market"))return "A mercado: se ejecuta al precio disponible";
+        if(raw.equalsIgnoreCase("limit"))return "Limitada: se ejecuta al precio indicado o mejor";
+        if(raw.equalsIgnoreCase("long"))return "LONG: posición que gana si el precio sube";
+        if(raw.equalsIgnoreCase("short"))return "SHORT: posición que gana si el precio baja";
+        if(raw.equalsIgnoreCase("isolated"))return "Margen aislado: separado para esta posición";
+        if(raw.equalsIgnoreCase("cross"))return "Margen cruzado: comparte saldo disponible";
+        if(raw.equalsIgnoreCase("one-way"))return "Modo unidireccional: una dirección neta";
+        if(raw.equalsIgnoreCase("hedge"))return "Modo cobertura: LONG y SHORT simultáneos";
+        if(raw.equalsIgnoreCase("filled"))return "Ejecutada completamente";
+        if(raw.equalsIgnoreCase("partially_filled"))return "Ejecutada parcialmente";
+        if(raw.equalsIgnoreCase("cancelled")||raw.equalsIgnoreCase("canceled"))return "Cancelada";
+        if(raw.equalsIgnoreCase("pending")||raw.equalsIgnoreCase("new"))return "Pendiente";
+        if(raw.equalsIgnoreCase("spot"))return "Spot: compra/venta directa del activo";
+        if(raw.equalsIgnoreCase("perpetual")||raw.equalsIgnoreCase("perps"))return "Perpetuo: contrato sin vencimiento";
+        return raw;
     }
     private String humanLabel(String key){
+        java.util.Map<String,String> labels=new java.util.HashMap<>();
+        labels.put("pnl","Ganancia o pérdida (PnL)");
+        labels.put("unrealizedPnl","Ganancia/pérdida aún no cerrada (PnL no realizado)");
+        labels.put("realizedPnl","Ganancia/pérdida ya cerrada (PnL realizado)");
+        labels.put("avgPrice","Precio promedio de ejecución");
+        labels.put("executedQty","Cantidad ejecutada");
+        labels.put("origQty","Cantidad solicitada");
+        labels.put("reduceOnly","Solo reducir o cerrar posición");
+        labels.put("positionSide","Dirección de la posición");
+        labels.put("positionMode","Modo de posiciones");
+        labels.put("marginMode","Tipo de margen");
+        labels.put("liqPrice","Precio estimado de liquidación");
+        labels.put("takeProfit","Objetivo de ganancia (Take Profit)");
+        labels.put("stopLoss","Límite de pérdida (Stop Loss)");
+        labels.put("fundingRate","Tasa de financiación entre posiciones");
+        labels.put("openInterest","Contratos que siguen abiertos");
+        labels.put("txHash","Identificador de transacción en blockchain");
+        labels.put("chainId","Identificador de la red blockchain");
+        labels.put("gasLimit","Límite estimado de comisión de red (gas)");
+        labels.put("symbolID","Identificador interno del mercado");
+        labels.put("accountID","Identificador de cuenta");
+        if(labels.containsKey(key))return labels.get(key);
         java.util.Map<String,String> labels=new java.util.HashMap<>();
         labels.put("id","Identificador");labels.put("status","Estado");labels.put("exchange","Exchange");labels.put("symbol","Par");labels.put("side","Lado");labels.put("type","Tipo");labels.put("price","Precio");labels.put("quantity","Cantidad");labels.put("amount","Importe");labels.put("balance","Balance");labels.put("available","Disponible");labels.put("locked","Bloqueado");labels.put("total","Total");labels.put("timestamp","Fecha/hora");labels.put("time","Hora");labels.put("orderId","ID de orden");labels.put("clientOrderId","ID cliente");labels.put("message","Mensaje");labels.put("error","Error");labels.put("success","Correcto");labels.put("data","Datos");labels.put("permissions","Permisos");labels.put("canTrade","Puede operar");labels.put("canWithdraw","Puede retirar");labels.put("canTransfer","Puede transferir");labels.put("network","Red");labels.put("chain","Blockchain");labels.put("address","Dirección");labels.put("label","Etiqueta");labels.put("position","Posición");labels.put("entryPrice","Precio de entrada");labels.put("markPrice","Precio de marca");labels.put("unrealizedPnl","PnL no realizado");labels.put("pnl","PnL");labels.put("size","Tamaño");labels.put("leverage","Apalancamiento");labels.put("fundingRate","Tasa funding");labels.put("liquidationPrice","Precio de liquidación");labels.put("equity","Equity");labels.put("margin","Margen");labels.put("volume","Volumen");labels.put("openInterest","Interés abierto");labels.put("fee","Comisión");labels.put("createdAt","Creado");labels.put("updatedAt","Actualizado");
         if(labels.containsKey(key))return labels.get(key);String k=key.replace("_"," ").replace("-"," ").trim();if(k.isEmpty())return key;return Character.toUpperCase(k.charAt(0))+k.substring(1);
