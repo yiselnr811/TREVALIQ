@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { CexError } from '../errors';
 import { HttpClient, RateLimiter, num } from '../http';
-import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult } from '../types';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult, PlaceContractOrderInput } from '../types';
 
 const RECV = '5000';
 export const bybitSign = (secret: string, ts: string, key: string, query: string) =>
@@ -89,6 +89,21 @@ export const createBybit: AdapterFactory = (creds, opts = {}, http) => {
     async cancelSpotOrder(symbol:string,orderId:string):Promise<unknown>{
       if(!/^[A-Z0-9]{3,30}$/.test(symbol)||!orderId.trim()) throw new CexError('UNSUPPORTED','bybit','Símbolo u orderId inválidos');
       return signedRequest('POST','/v5/order/cancel',{category:'spot',symbol,orderId});
+    },
+    async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
+      if(!/^[A-Z0-9]{3,30}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>125) throw new CexError('UNSUPPORTED','bybit','Parámetros de contrato inválidos');
+      if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','bybit','Precio LIMIT inválido');
+      if(input.reduceOnly && !((input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy'))) throw new CexError('UNSUPPORTED','bybit','Reduce-only debe cerrar la dirección de posición indicada');
+      const body:Record<string,unknown>={category:input.contractType==='delivery'?'inverse':'linear',symbol:input.symbol,side:input.side==='buy'?'Buy':'Sell',orderType:input.type==='market'?'Market':'Limit',qty:String(input.quantity),timeInForce:'GTC',positionIdx:0,orderLinkId:input.clientOrderId,reduceOnly:!!input.reduceOnly};
+      if(input.type==='limit') body.price=String(input.price);
+      if(!input.reduceOnly){if(input.takeProfit) body.takeProfit=String(input.takeProfit);if(input.stopLoss) body.stopLoss=String(input.stopLoss);if(input.takeProfit||input.stopLoss){body.tpslMode='Full';body.tpOrderType='Market';body.slOrderType='Market';}}
+      const r=await signedRequest('POST','/v5/order/create',body);
+      return {orderId:String(r.orderId),symbol:input.symbol,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
+    },
+    async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{return signedRequest('POST','/v5/order/cancel',{category:'linear',symbol,orderId});},
+    async setContractLeverage(symbol:string,leverage:number,marginMode:'isolated'|'cross'):Promise<unknown>{
+      if(!Number.isInteger(leverage)||leverage<1||leverage>125) throw new CexError('UNSUPPORTED','bybit','Apalancamiento fuera de rango');
+      return signedRequest('POST','/v5/position/set-leverage',{category:'linear',symbol,buyLeverage:String(leverage),sellLeverage:String(leverage)});
     },
     async getOrderHistory(q = {}) {
       const r = await signed('/v5/order/history', { category: 'spot', limit: q.limit ?? 50, ...(q.symbol ? { symbol: q.symbol } : {}) });
