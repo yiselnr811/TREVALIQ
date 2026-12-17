@@ -92,7 +92,7 @@ export const createOkx: AdapterFactory = (creds, opts = {}, http) => {
       if(input.reduceOnly&&!((input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy'))) throw new CexError('UNSUPPORTED','okx','Reduce-only debe cerrar la dirección indicada');
       const instId=input.contractType==='delivery'?input.symbol:(input.symbol.endsWith('-SWAP')?input.symbol:input.symbol+'-SWAP');
       const tdMode=input.marginMode==='isolated'?'isolated':'cross';
-      const body:Record<string,unknown>={instId,tdMode,side:input.side,ordType:input.type,sz:String(input.quantity),clOrdId:input.clientOrderId,reduceOnly:!!input.reduceOnly,posSide:input.positionSide};
+      const body:Record<string,unknown>={instId,tdMode,side:input.side,ordType:input.type,sz:String(input.quantity),clOrdId:input.clientOrderId,reduceOnly:!!input.reduceOnly,posSide:input.positionMode==='hedge'?input.positionSide:'net'};
       if(input.type==='limit') body.px=String(input.price);
       if(!input.reduceOnly){if(input.takeProfit||input.stopLoss){body.attachAlgoOrds=[{...(input.takeProfit?{tpTriggerPx:String(input.takeProfit),tpOrdPx:'-1'}:{}),...(input.stopLoss?{slTriggerPx:String(input.stopLoss),slOrdPx:'-1'}:{})}];}}
       const r=await signedRequest('POST','/api/v5/trade/order',{},body);const item=r?.[0];
