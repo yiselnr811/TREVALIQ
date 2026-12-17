@@ -10,6 +10,9 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Alternate Maven Central mirrors prevent CI failures from transient Central 429/404 responses.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        maven { url = uri("https://repo1.maven.org/maven2/") }
         mavenCentral()
     }
 }

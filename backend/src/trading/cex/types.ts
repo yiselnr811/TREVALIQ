@@ -47,6 +47,13 @@ export interface PlaceOrderInput {
   quantity: number; price?: number; clientOrderId: string;
 }
 export interface PlaceOrderResult { orderId: string; symbol: string; side: 'buy' | 'sell'; type: string; status: string; price?: number; quantity: number; clientOrderId?: string; }
+export interface PlaceContractOrderInput {
+  symbol: string; side: 'buy'|'sell'; positionSide: 'long'|'short';
+  type: 'market'|'limit'; quantity: number; price?: number;
+  leverage: number; marginMode: 'isolated'|'cross'; reduceOnly?: boolean;
+  takeProfit?: number; stopLoss?: number; clientOrderId: string;
+  contractType?: 'perpetual'|'delivery'; positionMode?: 'one-way'|'hedge';
+}
 
 /** Interfaz común de adaptadores CEX; trading habilitado solo donde el adapter lo implemente. */
 export interface ExchangeAdapter {
@@ -61,6 +68,10 @@ export interface ExchangeAdapter {
   getOrderHistory(q?: HistoryQuery): Promise<Order[]>;
   placeSpotOrder?(input: PlaceOrderInput): Promise<PlaceOrderResult>;
   cancelSpotOrder?(symbol: string, orderId: string): Promise<unknown>;
+  placeContractOrder?(input: PlaceContractOrderInput): Promise<PlaceOrderResult>;
+  cancelContractOrder?(symbol: string, orderId: string): Promise<unknown>;
+  setContractLeverage?(symbol: string, leverage: number, marginMode: 'isolated'|'cross'): Promise<unknown>;
+  getContractOpenOrders?(symbol?: string): Promise<Order[]>;
 }
 
 export type AdapterFactory = (

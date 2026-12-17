@@ -6,6 +6,7 @@ on:
       - main
       - feature/mexc-hyperliquid-readonly
       - feature/live-cex-trading
+      - feature/uniswap-sodex-live-trading
     paths:
       - "backend/**"
       - "cex/**"
