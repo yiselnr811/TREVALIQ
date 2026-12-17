@@ -164,8 +164,8 @@ public class MainActivity extends Activity {
                     button("POSICIONES",()->fetchCex(id,"positions",c.optString("exchange","")));
                     button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders",c.optString("exchange","")));
                     button("NUEVA ORDEN SPOT REAL",()->showLiveOrderDialog(id,c.optString("exchange","")));
-                    button("POSICIONES FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/positions",null,obj->renderJson("Posiciones de contratos · "+c.optString("exchange",""),obj)));
-                    button("ÓRDENES FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/orders",null,obj->renderJson("Órdenes de contratos · "+c.optString("exchange",""),obj)));
+                    button("POSICIONES FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/positions",null,contractPositions->renderJson("Posiciones de contratos · "+c.optString("exchange",""),contractPositions)));
+                    button("ÓRDENES FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/orders",null,contractOrders->renderJson("Órdenes de contratos · "+c.optString("exchange",""),contractOrders)));
                     button("NUEVA ORDEN FUTUROS / PERPETUOS",()->showContractOrderDialog(id,c.optString("exchange","")));
                     button("HISTORIAL",()->fetchCex(id,"history",c.optString("exchange","")));
                     button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
