@@ -46,7 +46,7 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
     const query = new URLSearchParams(Object.entries({ ...params, recvWindow: 5000, timestamp: Date.now() }).map(([k, v]) => [k, String(v)])).toString();
     const signedPath = path + '?' + query + '&signature=' + mexcSign(creds.apiSecret, query);
     const headers = { 'X-MEXC-APIKEY': creds.apiKey };
-    const response = method === 'POST' ? await spot.post(signedPath, headers) : method === 'DELETE' ? await spot.delete(signedPath, headers) : await spot.get(signedPath, headers);
+    const response = method === 'POST' ? await spot.postOnce(signedPath, headers) : method === 'DELETE' ? await spot.delete(signedPath, headers) : await spot.get(signedPath, headers);
     return check(response.json);
   }
   async function signedFutures(path: string, params: Record<string, string | number> = {}) {
