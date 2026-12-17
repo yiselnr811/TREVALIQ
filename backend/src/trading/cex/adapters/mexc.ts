@@ -148,17 +148,18 @@ export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
       const opening=(input.positionSide==='long'&&input.side==='buy')||(input.positionSide==='short'&&input.side==='sell');
       const closing=(input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy');
       if(input.reduceOnly&&!closing) throw new CexError('UNSUPPORTED','mexc','Reduce-only debe cerrar la dirección indicada');
+      if(input.reduceOnly&&(input.takeProfit||input.stopLoss)) throw new CexError('UNSUPPORTED','mexc','TP/SL se configuran en una operación separada después de verificar la posición abierta.');
       if(!input.reduceOnly&&!opening) throw new CexError('UNSUPPORTED','mexc','La dirección no coincide con la posición que se desea abrir');
       const body:Record<string,string|number>={symbol:input.symbol,price:input.type==='market'?0:Number(input.price??0),vol:input.quantity,
         leverage:input.leverage,side:input.reduceOnly?(input.positionSide==='long'?4:2):(input.positionSide==='long'?1:3),
-        type:input.type==='market'?5:1,openType:input.marginMode==='isolated'?1:2,externalOid:input.clientOrderId};
+        type:input.type==='market'?5:1,openType:input.marginMode==='isolated'?1:2,positionMode:input.positionMode==='hedge'?1:2,externalOid:input.clientOrderId};
       if(input.takeProfit) body.takeProfitPrice=input.takeProfit;
       if(input.stopLoss) body.stopLossPrice=input.stopLoss;
       const r=await signedFutures('/api/v1/private/order/create',body,'POST');
       return {orderId:String(r.orderId??r.orderIdStr??''),symbol:input.symbol,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
     },
     async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{
-      return signedFutures('/api/v1/private/order/cancel',{orderId},'POST');
+      return signedFutures('/api/v1/private/order/cancel',{orderIds:[orderId] as any},'POST');
     },
     async getOrderHistory(q = {}): Promise<Order[]> {
       if (!q.symbol) throw new CexError('UNSUPPORTED', 'mexc', 'MEXC requiere symbol para consultar el historial');
