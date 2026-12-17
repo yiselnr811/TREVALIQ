@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { CexError } from '../errors';
 import { HttpClient, RateLimiter, num } from '../http';
-import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult } from '../types';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult, PlaceContractOrderInput } from '../types';
 
 export const okxSign = (secret: string, ts: string, method: string, path: string, body = '') =>
   createHmac('sha256', secret).update(ts + method + path + body).digest('base64');
@@ -85,6 +85,30 @@ export const createOkx: AdapterFactory = (creds, opts = {}, http) => {
       const r=await signedRequest('POST','/api/v5/trade/cancel-order',{}, {instId:symbol,ordId:orderId});
       const item=r?.[0]; if(item?.sCode && item.sCode!=='0') throw new CexError('EXCHANGE','okx','OKX rechazó la cancelación: '+String(item.sMsg??item.sCode));
       return item;
+    },
+    async placeContractOrder(input:PlaceContractOrderInput):Promise<PlaceOrderResult>{
+      if(!/^[A-Z0-9-]{3,40}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isFinite(input.leverage)||input.leverage<1||input.leverage>125) throw new CexError('UNSUPPORTED','okx','Parámetros de contrato inválidos');
+      if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','okx','Precio LIMIT inválido');
+      if(input.reduceOnly&&!((input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy'))) throw new CexError('UNSUPPORTED','okx','Reduce-only debe cerrar la dirección indicada');
+      const instId=input.contractType==='delivery'?input.symbol:(input.symbol.endsWith('-SWAP')?input.symbol:input.symbol+'-SWAP');
+      const tdMode=input.marginMode==='isolated'?'isolated':'cross';
+      const body:Record<string,unknown>={instId,tdMode,side:input.side,ordType:input.type,sz:String(input.quantity),clOrdId:input.clientOrderId,reduceOnly:!!input.reduceOnly,posSide:input.positionSide};
+      if(input.type==='limit') body.px=String(input.price);
+      if(!input.reduceOnly){if(input.takeProfit||input.stopLoss){body.attachAlgoOrds=[{...(input.takeProfit?{tpTriggerPx:String(input.takeProfit),tpOrdPx:'-1'}:{}),...(input.stopLoss?{slTriggerPx:String(input.stopLoss),slOrdPx:'-1'}:{})}];}}
+      const r=await signedRequest('POST','/api/v5/trade/order',{},body);const item=r?.[0];
+      if(item?.sCode&&item.sCode!=='0') throw new CexError('EXCHANGE','okx','OKX rechazó el contrato: '+String(item.sMsg??item.sCode));
+      return {orderId:String(item?.ordId??''),symbol:instId,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
+    },
+    async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{
+      const instId=symbol.endsWith('-SWAP')?symbol:symbol+'-SWAP';
+      const r=await signedRequest('POST','/api/v5/trade/cancel-order',{}, {instId,ordId:orderId});const item=r?.[0];
+      if(item?.sCode&&item.sCode!=='0') throw new CexError('EXCHANGE','okx','OKX rechazó la cancelación: '+String(item.sMsg??item.sCode));
+      return item;
+    },
+    async setContractLeverage(symbol:string,leverage:number,marginMode:'isolated'|'cross'):Promise<unknown>{
+      if(!Number.isFinite(leverage)||leverage<1||leverage>125) throw new CexError('UNSUPPORTED','okx','Apalancamiento fuera de rango');
+      const instId=symbol.endsWith('-SWAP')?symbol:symbol+'-SWAP';
+      return signedRequest('POST','/api/v5/account/set-leverage',{}, {instId,lever:String(leverage),mgnMode:marginMode});
     },
     async getOrderHistory(q = {}) {
       return (await signed('/api/v5/trade/orders-history',
