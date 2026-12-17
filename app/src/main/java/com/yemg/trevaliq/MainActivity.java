@@ -164,6 +164,9 @@ public class MainActivity extends Activity {
                     button("POSICIONES",()->fetchCex(id,"positions",c.optString("exchange","")));
                     button("ÓRDENES ABIERTAS",()->fetchCex(id,"orders",c.optString("exchange","")));
                     button("NUEVA ORDEN SPOT REAL",()->showLiveOrderDialog(id,c.optString("exchange","")));
+                    button("POSICIONES FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/positions",null,obj->renderJson("Posiciones de contratos · "+c.optString("exchange",""),obj)));
+                    button("ÓRDENES FUTUROS / PERPETUOS",()->apiAsync("GET","/cex/connections/"+id+"/contracts/orders",null,obj->renderJson("Órdenes de contratos · "+c.optString("exchange",""),obj)));
+                    button("NUEVA ORDEN FUTUROS / PERPETUOS",()->showContractOrderDialog(id,c.optString("exchange","")));
                     button("HISTORIAL",()->fetchCex(id,"history",c.optString("exchange","")));
                     button("REVOCAR CONEXIÓN",()->new android.app.AlertDialog.Builder(this).setTitle("Revocar conexión").setMessage("Se eliminará la credencial cifrada de TREVALIQ. También debes borrar la API key desde el exchange.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(d,w)->apiAsync("DELETE","/cex/connections/"+id,null,res->{toast("Conexión revocada.");loadCex();})).show());
                 }
@@ -184,6 +187,59 @@ public class MainActivity extends Activity {
             }).show();
         }).show();
     }
+    private void showContractOrderDialog(String id,String exchange) {
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
+        EditText symbol=field("Contrato (ej. BTCUSDT / BTC-USDT-SWAP / XBTUSDTM / BTC_USDT)");
+        EditText side=field("Lado: buy o sell");side.setText("buy");
+        EditText positionSide=field("Posición objetivo: long o short");positionSide.setText("long");
+        EditText type=field("Tipo: market o limit");type.setText("market");
+        EditText qty=field("Cantidad de contratos (según unidad del exchange)");
+        EditText price=field("Precio LIMIT (solo limit)");
+        EditText leverage=field("Apalancamiento entero");leverage.setText("2");
+        EditText margin=field("Margen: isolated o cross");margin.setText("isolated");
+        EditText positionMode=field("Modo: one-way o hedge");positionMode.setText("one-way");
+        EditText takeProfit=field("Take Profit (opcional)");
+        EditText stopLoss=field("Stop Loss (opcional)");
+        EditText cid=field("ID cliente único");cid.setText("tvf-"+System.currentTimeMillis());
+        CheckBox reduceOnly=new CheckBox(this);reduceOnly.setText("Reduce-only (solo reducir/cerrar posición)");reduceOnly.setTextColor(white);
+        form.addView(symbol);form.addView(side);form.addView(positionSide);form.addView(type);form.addView(qty);form.addView(price);
+        form.addView(leverage);form.addView(margin);form.addView(positionMode);form.addView(takeProfit);form.addView(stopLoss);form.addView(reduceOnly);form.addView(cid);
+        new android.app.AlertDialog.Builder(this).setTitle("FUTUROS / PERPETUOS · "+exchange.toUpperCase())
+            .setMessage("Operación real con apalancamiento. Comprueba contrato, dirección, margen, cantidad y riesgo de liquidación.")
+            .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("REVISAR OPERACIÓN",(d,w)->{
+                String sym=symbol.getText().toString().trim().toUpperCase(),sd=side.getText().toString().trim().toLowerCase(),
+                    ps=positionSide.getText().toString().trim().toLowerCase(),tp=type.getText().toString().trim().toLowerCase(),
+                    q=qty.getText().toString().trim(),pr=price.getText().toString().trim(),lev=leverage.getText().toString().trim(),
+                    mm=margin.getText().toString().trim().toLowerCase(),pm=positionMode.getText().toString().trim().toLowerCase(),
+                    tpp=takeProfit.getText().toString().trim(),sll=stopLoss.getText().toString().trim(),clientId=cid.getText().toString().trim();
+                if(sym.isEmpty()||!sd.matches("buy|sell")||!ps.matches("long|short")||!tp.matches("market|limit")||
+                    !mm.matches("isolated|cross")||!pm.matches("one-way|hedge")||clientId.length()<3){toast("Revisa contrato, lado, posición, tipo, margen, modo e ID.");return;}
+                double amount,levValue,priceValue=0,tpValue=0,slValue=0;
+                try{amount=Double.parseDouble(q);levValue=Double.parseDouble(lev);if(!(amount>0)||!(levValue>=1)||levValue!=Math.floor(levValue))throw new Exception();
+                    if("limit".equals(tp)){priceValue=Double.parseDouble(pr);if(!(priceValue>0))throw new Exception();}
+                    if(!tpp.isEmpty()){tpValue=Double.parseDouble(tpp);if(!(tpValue>0))throw new Exception();}
+                    if(!sll.isEmpty()){slValue=Double.parseDouble(sll);if(!(slValue>0))throw new Exception();}
+                }catch(Exception ex){toast("Cantidad, leverage, precio, TP o SL no válidos.");return;}
+                if(reduceOnly.isChecked()&&!((ps.equals("long")&&sd.equals("sell"))||(ps.equals("short")&&sd.equals("buy")))){toast("Reduce-only debe usar el lado contrario a la posición.");return;}
+                final double finalPrice=priceValue,finalTp=tpValue,finalSl=slValue,finalLev=levValue,finalAmount=amount;
+                new android.app.AlertDialog.Builder(this).setTitle("CONFIRMACIÓN FINAL · CONTRATO REAL")
+                    .setMessage((reduceOnly.isChecked()?"REDUCIR / CERRAR ":"ABRIR ")+ps.toUpperCase()+" · "+sd.toUpperCase()+" "+finalAmount+" "+sym+
+                        "\n"+tp.toUpperCase()+(tp.equals("limit")?" @ "+finalPrice:" MARKET")+" · "+mm.toUpperCase()+" · "+pm+" · "+finalLev+"x"+
+                        (finalTp>0?"\nTP: "+finalTp:"")+(finalSl>0?"\nSL: "+finalSl:"")+
+                        "\n\nEl apalancamiento amplifica pérdidas y puede provocar liquidación. La orden se enviará al exchange real.")
+                    .setNegativeButton("NO ENVIAR",null).setPositiveButton("ENVIAR ORDEN REAL",(dd,ww)->{
+                        JSONObject body=new JSONObject();try{
+                            body.put("symbol",sym);body.put("side",sd);body.put("positionSide",ps);body.put("type",tp);
+                            body.put("quantity",finalAmount);if(tp.equals("limit"))body.put("price",finalPrice);
+                            body.put("leverage",(int)finalLev);body.put("marginMode",mm);body.put("positionMode",pm);
+                            body.put("reduceOnly",reduceOnly.isChecked());if(finalTp>0)body.put("takeProfit",finalTp);if(finalSl>0)body.put("stopLoss",finalSl);
+                            body.put("contractType","perpetual");body.put("clientOrderId",clientId);body.put("confirmLive",true);
+                        }catch(Exception ignored){}
+                        apiAsync("POST","/cex/connections/"+id+"/contracts/orders",body,obj->renderOrderResult(id,exchange,obj));
+                    }).show();
+            }).show();
+    }
+
     private void renderOrderResult(String connectionId,String exchange,JSONObject response) {
         content.addView(text("Resultado de la orden · "+exchange.toUpperCase(),20,accent,true));
         JSONObject data=response.optJSONObject("data");
