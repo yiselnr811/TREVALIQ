@@ -104,6 +104,7 @@ export const createBybit: AdapterFactory = (creds, opts = {}, http) => {
     async cancelContractOrder(symbol:string,orderId:string):Promise<unknown>{return signedRequest('POST','/v5/order/cancel',{category:'linear',symbol,orderId});},
     async setContractLeverage(symbol:string,leverage:number,marginMode:'isolated'|'cross'):Promise<unknown>{
       if(!Number.isInteger(leverage)||leverage<1||leverage>125) throw new CexError('UNSUPPORTED','bybit','Apalancamiento fuera de rango');
+      await signedRequest('POST','/v5/position/switch-isolated',{category:'linear',symbol,tradeMode:marginMode==='isolated'?1:0,buyLeverage:String(leverage),sellLeverage:String(leverage)});
       return signedRequest('POST','/v5/position/set-leverage',{category:'linear',symbol,buyLeverage:String(leverage),sellLeverage:String(leverage)});
     },
     async getOrderHistory(q = {}) {
