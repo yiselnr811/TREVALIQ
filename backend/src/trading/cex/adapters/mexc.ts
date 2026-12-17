@@ -22,7 +22,7 @@ const mapFuturePosition = (p: any): Position => ({
   leverage: num(p.leverage),
 });
 
-/** MEXC Spot + USDT Futures adapter. Todas las llamadas privadas son GET de lectura. */
+/** MEXC Spot: ejecución y cancelación; USDT Futures: consultas de cuenta y posiciones. */
 export const createMexc: AdapterFactory = (creds, _opts = {}, http) => {
   const spot = http ?? new HttpClient({
     exchange: 'mexc', baseUrl: 'https://api.mexc.com', limiter: new RateLimiter(5, 5),
