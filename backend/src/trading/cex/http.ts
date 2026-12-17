@@ -81,7 +81,7 @@ export class HttpClient {
           if (attempt < max) { await sleep(ra); continue; }
           throw new CexError('RATE_LIMIT', this.o.exchange, 'Límite de frecuencia alcanzado', ra);
         }
-        if (res.status === 451 || (res.status === 403 && /cloudfront|region|country|restricted/i.test(body)))
+        if (res.status === 451 || (res.status === 403 && /cloudfront|region|country|restricted/i.test(responseText)))
           throw new CexError('REGION', this.o.exchange, 'Servicio no disponible desde la región del backend');
         if (res.status >= 500) {
           lastErr = new CexError('EXCHANGE', this.o.exchange, `Error del exchange (${res.status})`);
