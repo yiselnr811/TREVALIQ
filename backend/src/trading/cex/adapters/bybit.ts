@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { CexError } from '../errors';
 import { HttpClient, RateLimiter, num } from '../http';
-import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker } from '../types';
+import type { AdapterFactory, Balance, ExchangeAdapter, Order, PermissionReport, Position, Ticker, PlaceOrderInput, PlaceOrderResult } from '../types';
 
 const RECV = '5000';
 export const bybitSign = (secret: string, ts: string, key: string, query: string) =>
@@ -25,14 +25,19 @@ export const createBybit: AdapterFactory = (creds, opts = {}, http) => {
     if (c === 10006 || c === 10018) throw new CexError('RATE_LIMIT', 'bybit', 'Límite de frecuencia');
     throw new CexError('EXCHANGE', 'bybit', `Error ${c}`);
   }
-  async function signed(path: string, params: Record<string, string | number> = {}) {
-    const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+  async function signedRequest(method: 'GET'|'POST', path: string, payload: Record<string, unknown> = {}) {
+    const query = method === 'GET' ? new URLSearchParams(Object.entries(payload).map(([k, v]) => [k, String(v)])).toString() : JSON.stringify(payload);
     const ts = String(Date.now());
-    const { json } = await client.get(`${path}${query ? '?' + query : ''}`, {
+    const headers = {
       'X-BAPI-API-KEY': creds.apiKey, 'X-BAPI-TIMESTAMP': ts, 'X-BAPI-RECV-WINDOW': RECV,
       'X-BAPI-SIGN': bybitSign(creds.apiSecret, ts, creds.apiKey, query),
-    });
-    return check(json);
+    };
+    const response = method === 'POST' ? await client.post(path, headers, payload)
+      : await client.get(`${path}${query ? '?' + query : ''}`, headers);
+    return check(response.json);
+  }
+  async function signed(path: string, params: Record<string, string | number> = {}) {
+    return signedRequest('GET', path, params);
   }
 
   const a: ExchangeAdapter = {
@@ -71,6 +76,19 @@ export const createBybit: AdapterFactory = (creds, opts = {}, http) => {
     async getOpenOrders(symbol?: string) {
       const r = await signed('/v5/order/realtime', { category: 'spot', ...(symbol ? { symbol } : {}) });
       return (r.list ?? []).map(mapOrder);
+    },
+    async placeSpotOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
+      if (!/^[A-Z0-9]{3,30}$/.test(input.symbol) || !Number.isFinite(input.quantity) || input.quantity <= 0)
+        throw new CexError('UNSUPPORTED','bybit','Símbolo o cantidad inválidos');
+      if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','bybit','Precio LIMIT inválido');
+      const body: Record<string,unknown>={category:'spot',symbol:input.symbol,side:input.side==='buy'?'Buy':'Sell',orderType:input.type==='market'?'Market':'Limit',qty:String(input.quantity),orderLinkId:input.clientOrderId};
+      if(input.type==='limit'){body.price=String(input.price);body.timeInForce='GTC';}
+      const r=await signedRequest('POST','/v5/order/create',body);
+      return {orderId:String(r.orderId),symbol:input.symbol,side:input.side,type:input.type,status:'accepted',price:input.price,quantity:input.quantity,clientOrderId:input.clientOrderId};
+    },
+    async cancelSpotOrder(symbol:string,orderId:string):Promise<unknown>{
+      if(!/^[A-Z0-9]{3,30}$/.test(symbol)||!orderId.trim()) throw new CexError('UNSUPPORTED','bybit','Símbolo u orderId inválidos');
+      return signedRequest('POST','/v5/order/cancel',{category:'spot',symbol,orderId});
     },
     async getOrderHistory(q = {}) {
       const r = await signed('/v5/order/history', { category: 'spot', limit: q.limit ?? 50, ...(q.symbol ? { symbol: q.symbol } : {}) });
