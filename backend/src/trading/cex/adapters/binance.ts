@@ -103,6 +103,7 @@ export const createBinance: AdapterFactory = (creds, opts = {}, http) => {
       if(input.contractType==='delivery') throw new CexError('UNSUPPORTED','binance','Esta integración habilita USD-M perpetuos; COIN-M y delivery requieren adaptador separado');
       if(!/^[A-Z0-9]{3,30}$/.test(input.symbol)||!Number.isFinite(input.quantity)||input.quantity<=0||!Number.isInteger(input.leverage)||input.leverage<1||input.leverage>125) throw new CexError('UNSUPPORTED','binance','Parámetros de contrato inválidos');
       if(input.type==='limit'&&(!Number.isFinite(input.price)||Number(input.price)<=0)) throw new CexError('UNSUPPORTED','binance','Precio LIMIT inválido');
+      if(input.takeProfit||input.stopLoss) throw new CexError('UNSUPPORTED','binance','TP/SL condicionales se habilitarán tras integrar y probar el endpoint Algo de USD-M; no se ignorarán silenciosamente.');
       if(input.reduceOnly&&!((input.positionSide==='long'&&input.side==='sell')||(input.positionSide==='short'&&input.side==='buy'))) throw new CexError('UNSUPPORTED','binance','Reduce-only debe cerrar la dirección indicada');
       const p:Record<string,string|number>={symbol:input.symbol,side:input.side.toUpperCase(),type:input.type.toUpperCase(),quantity:input.quantity,newClientOrderId:input.clientOrderId,positionSide:input.positionMode==='hedge'?(input.positionSide==='long'?'LONG':'SHORT'):'BOTH'};
       if(input.type==='limit'){p.price=Number(input.price);p.timeInForce='GTC';}
