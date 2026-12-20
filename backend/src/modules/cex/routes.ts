@@ -67,11 +67,11 @@ const routes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({error:{message:"Parámetros de orden inválidos."}});
       if(String(b.type).toLowerCase()==='limit'&&(!Number.isFinite(Number(b.price))||Number(b.price)<=0))
         return reply.code(400).send({error:{message:"Una orden LIMIT requiere precio positivo."}});
-      await assertTrading(req.params.id,uid(req));
+      const connection=await assertTrading(req.params.id,uid(req));
       const adapter:any=await service().adapter(req.params.id,uid(req));
       if(typeof adapter.placeSpotOrder!=='function') return reply.code(501).send({error:{message:"Este exchange no tiene ejecución Spot implementada todavía."}});
       const result=await adapter.placeSpotOrder({symbol:String(b.symbol).toUpperCase(),side:String(b.side).toLowerCase(),type:String(b.type).toLowerCase(),quantity:Number(b.quantity),price:b.price===undefined?undefined:Number(b.price),clientOrderId:String(b.clientOrderId)});
-      const notification=await sendTradeSms(req,uid(req),"TREVALIQ CEX · "+String(b.symbol).toUpperCase()+" "+String(b.side).toUpperCase()+" · Spot · orden aceptada por el exchange · ID "+result.orderId);
+      const notification=await sendTradeSms(req,uid(req),"TREVALIQ CEX · "+String(connection.exchange).toUpperCase()+" · "+String(b.symbol).toUpperCase()+" "+String(b.side).toUpperCase()+" · Spot · orden aceptada por el exchange · ID "+result.orderId);
       return reply.code(201).send({data:result,live:true,notification:{sms:notification}});
     } catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error al enviar orden"}});}
   });
@@ -98,7 +98,7 @@ const routes: FastifyPluginAsync = async (app) => {
         reduceOnly:b.reduceOnly===true,takeProfit:b.takeProfit===undefined?undefined:Number(b.takeProfit),
         stopLoss:b.stopLoss===undefined?undefined:Number(b.stopLoss),clientOrderId:String(b.clientOrderId),
         contractType:b.contractType==='delivery'?'delivery':'perpetual',positionMode:b.positionMode==='hedge'?'hedge':'one-way'});
-      const notification=await sendTradeSms(req,uid(req),"TREVALIQ CEX · "+String(b.symbol).toUpperCase()+" "+side.toUpperCase()+" "+positionSide.toUpperCase()+" · Perpetuos · orden aceptada · ID "+result.orderId);
+      const notification=await sendTradeSms(req,uid(req),"TREVALIQ CEX · "+String(connection.exchange).toUpperCase()+" · "+String(b.symbol).toUpperCase()+" "+side.toUpperCase()+" "+positionSide.toUpperCase()+" · Perpetuos · orden aceptada · ID "+result.orderId);
       return reply.code(201).send({data:result,live:true,product:'perpetual',notification:{sms:notification}});
     }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error enviando orden de contrato"}});}
   });
@@ -110,7 +110,9 @@ const routes: FastifyPluginAsync = async (app) => {
       await assertTrading(req.params.id,uid(req));
       const adapter:any=await service().adapter(req.params.id,uid(req));
       if(typeof adapter.cancelContractOrder!=='function') return reply.code(501).send({error:{message:"Cancelación de contratos no implementada."}});
-      return {data:await adapter.cancelContractOrder(symbol,String(req.params.orderId)),live:true};
+      const result=await adapter.cancelContractOrder(symbol,String(req.params.orderId));
+      const notification=await sendTradeSms(req,uid(req),"TREVALIQ CEX · "+String(connection.exchange).toUpperCase()+" · Cancelación de orden de futuros/perpetuos · "+symbol+" · ID "+String(req.params.orderId));
+      return {data:result,live:true,notification:{sms:notification}};
     }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error cancelando orden de contrato"}});}
   });
 
@@ -138,7 +140,9 @@ const routes: FastifyPluginAsync = async (app) => {
       await assertTrading(req.params.id,uid(req));
       const adapter:any=await service().adapter(req.params.id,uid(req));
       if(typeof adapter.setContractLeverage!=='function') return reply.code(501).send({error:{message:"Cambio de leverage independiente no disponible para este exchange; configura el leverage en la orden."}});
-      return {data:await adapter.setContractLeverage(String(b.symbol).toUpperCase(),Number(b.leverage),b.marginMode),live:true};
+      const result=await adapter.setContractLeverage(String(b.symbol).toUpperCase(),Number(b.leverage),b.marginMode);
+      const notification=await sendTradeSms(req,uid(req),"TREVALIQ CEX · "+String(connection.exchange).toUpperCase()+" · Apalancamiento cambiado · "+String(b.symbol).toUpperCase()+" · "+String(b.leverage)+"x");
+      return {data:result,live:true,notification:{sms:notification}};
     }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error cambiando leverage"}});}
   });
 
@@ -149,7 +153,9 @@ const routes: FastifyPluginAsync = async (app) => {
       await assertTrading(req.params.id,uid(req));
       const adapter:any=await service().adapter(req.params.id,uid(req));
       if(typeof adapter.cancelSpotOrder!=='function') return reply.code(501).send({error:{message:"Cancelación Spot no implementada para este exchange."}});
-      return {data:await adapter.cancelSpotOrder(symbol,String(req.params.orderId)),live:true};
+      const result=await adapter.cancelSpotOrder(symbol,String(req.params.orderId));
+      const notification=await sendTradeSms(req,uid(req),"TREVALIQ CEX · "+String(connection.exchange).toUpperCase()+" · Cancelación de orden Spot · "+symbol+" · ID "+String(req.params.orderId));
+      return {data:result,live:true,notification:{sms:notification}};
     }catch(e:any){return reply.code(e.statusCode??400).send({error:e.toPublic?.()??{message:e.message??"Error cancelando orden"}});}
   });
 
