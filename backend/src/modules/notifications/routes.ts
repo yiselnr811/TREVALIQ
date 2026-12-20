@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../../security/require-auth";
-import { sendUserSms, smsConfiguration, smsProviderConfigured } from "../../notifications/sms";
+import { activeSmsProvider, sendUserSms, smsConfiguration, smsProviderConfigured } from "../../notifications/sms";
 
 const settingsSchema = z.object({
   enabled: z.boolean(),
@@ -26,7 +26,7 @@ export default async function notificationRoutes(app: FastifyInstance) {
   app.get("/sms/settings", async request => ({
     settings: await smsConfiguration(app.prisma, request.user.sub),
     providerConfigured: smsProviderConfigured(),
-    provider: "Twilio"
+    provider: activeSmsProvider()
   }));
 
   app.put("/sms/settings", async (request, reply) => {
@@ -62,7 +62,7 @@ export default async function notificationRoutes(app: FastifyInstance) {
       const result = await sendUserSms(app.prisma, request.user.sub,
         "TREVALIQ: prueba de notificaciones SMS. Tu número está configurado para recibir avisos de operaciones.", "test");
       if (!result.sent) return reply.code(503).send({ error: "SMS_NOT_SENT", reason: result.reason });
-      return { sent: true, provider: "Twilio", status: result.status };
+      return { sent: true, provider: result.provider ?? activeSmsProvider(), status: result.status, simulated: result.simulated === true };
     } catch {
       return reply.code(502).send({ error: "SMS_PROVIDER_ERROR", message: "El proveedor SMS no pudo aceptar el mensaje de prueba. Revisa la configuración en Render." });
     }
