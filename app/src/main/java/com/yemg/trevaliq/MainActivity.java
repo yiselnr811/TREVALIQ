@@ -10,7 +10,6 @@ import android.widget.*;
 import com.yemg.trevaliq.security.LocalSecretVault;
 import com.yemg.trevaliq.trading.dex.HyperliquidOrderService;
 import com.yemg.trevaliq.trading.dex.SoDexTradingService;
-import com.yemg.trevaliq.trading.dex.UniswapExecutionService;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
@@ -110,9 +109,9 @@ public class MainActivity extends Activity {
     private void dashboard() {
         content.addView(text("Centro de operaciones",24,white,true));
         content.addView(text("Backend: " + API,12,muted,false));
-        card("CEX","Conecta Binance, Bybit, KuCoin, OKX, MEXC y WEEX con claves de solo lectura.","CEX");
+        card("CEX · Trading en exchanges centralizados","Conecta Binance, Bybit, KuCoin, OKX, MEXC o WEEX. Puedes consultar el mercado y enviar órdenes Spot o de futuros cuando la API Key tenga permiso de trading.","CEX");
         card("DEX","Supervisa wallets EVM, Solana y mercados/posiciones de Hyperliquid.","DEX");
-        card("Seguridad","TREVALIQ no envía órdenes, no retira fondos y nunca solicita frases semilla.");
+        card("Seguridad","TREVALIQ puede enviar órdenes de compra/venta con tu autorización. No solicita permisos de retiro ni transferencia y nunca pide frases semilla.");
         card("Trading seguro","Almacena las claves de Hyperliquid y SoDEX localmente con Android Keystore.","Trading seguro");
         button("COMPROBAR API Y BASE DE DATOS",()->{
             io.execute(()->{
@@ -126,12 +125,12 @@ public class MainActivity extends Activity {
     private void cexPage() {
         content.addView(text("CEX · Exchanges centralizados",23,white,true));
         content.addView(text("CEX significa exchange centralizado: una empresa administra la plataforma y sus operaciones. Selecciona Binance, Bybit, KuCoin, OKX, MEXC o WEEX. SPOT es compra/venta directa de la moneda; FUTUROS/PERPETUOS son contratos sobre el precio y pueden implicar apalancamiento y liquidación.",14,muted,false));
-        content.addView(text("Para operar, habilita únicamente permiso de trading en la API Key. Desactiva retiros y transferencias. TREVALIQ indicará el exchange, protocolo y red activos en las consultas y confirmaciones.",13,muted,false));
+        content.addView(text("Esta conexión no es de solo lectura: autoriza operaciones Spot y/o contratos según las funciones disponibles del exchange. La clave debe permitir trading, pero NO retiros ni transferencias. Si el exchange no permite comprobar el permiso, TREVALIQ te pedirá confirmarlo y lo identificará como no verificado.",13,muted,false));
         exchangeSpinner=spinner(new String[]{"Binance","Bybit","KuCoin","OKX","MEXC","WEEX"});
         content.addView(exchangeSpinner);
         cexKeyField=field("API Key"); cexSecretField=field("API Secret"); cexSecretField.setInputType(129); cexPassField=field("Passphrase (WEEX obligatoria; OKX/KuCoin si aplica)"); cexPassField.setInputType(129);
         content.addView(cexKeyField); content.addView(cexSecretField); content.addView(cexPassField);
-        readOnlyCheck=new CheckBox(this); readOnlyCheck.setText("Confirmo que autorizo trading REAL desde TREVALIQ. La clave NO permite retiros ni transferencias.");
+        readOnlyCheck=new CheckBox(this); readOnlyCheck.setText("AUTORIZO operaciones reales desde TREVALIQ. Confirmo que la API Key permite trading y tiene desactivados retiros y transferencias.");
         readOnlyCheck.setTextColor(white); content.addView(readOnlyCheck);
         button("CONECTAR EXCHANGE",()->{
             if(!readOnlyCheck.isChecked()){toast("Confirma el permiso para trading real y que retiros/transferencias están desactivados.");return;}
@@ -158,7 +157,7 @@ public class MainActivity extends Activity {
                 JSONObject c=arr.optJSONObject(i); if(c==null)continue;
                 String id=c.optString("id","");
                 card("ESTÁS EN: "+c.optString("exchange","Exchange").toUpperCase()+" · Estado: "+c.optString("status","no informado"),
-                    "Permisos: "+formatValue(c.optJSONObject("permissions"))+"\nID: "+id);
+                    "Trading autorizado: "+(c.optBoolean("tradingAuthorized")?"SÍ · confirmado":"NO · requiere reconectar")+"\nPermisos informados por el exchange: "+formatValue(c.optJSONObject("permissions"))+"\nID: "+id);
                 if(!id.isEmpty()){
                     button("VER SALDOS · "+c.optString("exchange","").toUpperCase(),()->fetchCex(id,"balances",c.optString("exchange","")));
                     button("VER PRECIOS DEL MERCADO",()->fetchCex(id,"prices",c.optString("exchange","")));
@@ -275,26 +274,19 @@ public class MainActivity extends Activity {
 
     /** Local key custody and DEX execution screens. Private keys never leave this device. */
     private void secureTradingKeysPage() {
-        content.addView(text("Trading DEX · custodia local",23,white,true));
-        content.addView(text("Las claves se cifran con AES-GCM y Android Keystore. Hyperliquid: usa una API Wallet/Agent previamente autorizada por tu cuenta; la clave maestra no sustituye ese registro. SoDEX: firma EIP-712 local y la cuenta debe tener acceso API habilitado. Uniswap: firma y transmite desde el dispositivo.",13,muted,false));
-        Spinner provider = spinner(new String[]{"Hyperliquid · Perpetuos · RED REAL","Hyperliquid · Perpetuos · RED DE PRUEBA","SoDEX · Compra/venta Spot · RED REAL","SoDEX · Contratos Perpetuos · RED REAL","SoDEX · Compra/venta Spot · RED DE PRUEBA","SoDEX · Contratos Perpetuos · RED DE PRUEBA","Uniswap · Intercambio de tokens · EVM"});
+        content.addView(text("Trading DEX · elige dónde operar",23,white,true));
+        content.addView(text("Selecciona primero el protocolo DEX y el entorno. La clave de firma se cifra localmente con Android Keystore y no se envía a Render. Hyperliquid usa una API Wallet/Agent autorizada; SoDEX firma las operaciones localmente. Revisa siempre la red y confirma cada operación.",13,muted,false));
+        Spinner provider = spinner(new String[]{"Hyperliquid · Perpetuos · RED REAL","Hyperliquid · Perpetuos · RED DE PRUEBA","SoDEX · Compra/venta Spot · RED REAL","SoDEX · Contratos Perpetuos · RED REAL","SoDEX · Compra/venta Spot · RED DE PRUEBA","SoDEX · Contratos Perpetuos · RED DE PRUEBA"});
+        provider.setSelection(getSharedPreferences(PREFS,MODE_PRIVATE).getInt("selected_dex_provider",0));
+        provider.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){getSharedPreferences(PREFS,MODE_PRIVATE).edit().putInt("selected_dex_provider",position).apply();}public void onNothingSelected(android.widget.AdapterView<?> p){}});
+        content.addView(text("DEX activo: el protocolo seleccionado arriba será el utilizado por las acciones de esta pantalla.",12,accent,false));
         content.addView(provider);
         EditText privateKey = field("Clave privada EVM (0x + 64 caracteres hex)");
         privateKey.setInputType(129);
         EditText apiKeyName = field("Nombre API Key SoDEX (opcional; vacío = wallet maestra; si lo usas, la clave debe ser la de esa API Key)");
         content.addView(privateKey);
         content.addView(apiKeyName);
-        EditText uniswapApiKey = field("Uniswap Developer API Key (solo para Uniswap)");
-        uniswapApiKey.setInputType(129);
-        EditText uniswapRpc = field("RPC HTTPS de la red EVM (solo para Uniswap)");
-        content.addView(uniswapApiKey); content.addView(uniswapRpc);
         TextView state = text("Estado: no consultado",13,muted,false); content.addView(state);
-        button("GUARDAR API KEY Y RPC UNISWAP",()->{
-            String apiKey=uniswapApiKey.getText().toString().trim(), rpc=uniswapRpc.getText().toString().trim();
-            if(!apiKey.isEmpty()){try{LocalSecretVault.put(MainActivity.this,"uniswap_api_key",apiKey);uniswapApiKey.setText("");}catch(Exception e){showError(e);return;}}
-            if(!rpc.isEmpty()){if(!rpc.startsWith("https://")){toast("Usa un RPC HTTPS.");return;}try{LocalSecretVault.put(MainActivity.this,"uniswap_rpc_url",rpc);uniswapRpc.setText("");}catch(Exception e){showError(e);return;}}
-            toast("Credenciales Uniswap guardadas localmente.");
-        });
         button("GUARDAR CLAVE CIFRADA",()->{
             String secret=privateKey.getText().toString().trim();
             if(!secret.matches("(?i)(0x)?[0-9a-f]{64}")){toast("Formato inválido: se requiere clave EVM de 32 bytes.");return;}
@@ -340,13 +332,11 @@ public class MainActivity extends Activity {
         button("PREPARAR COMPRA, VENTA O INTERCAMBIO",()->{
             int selected=provider.getSelectedItemPosition();
             if(selected<=1) showHyperliquidOrderDialog(selected);
-            else if(selected==6) showUniswapSwapDialog();
             else showSoDexOrderDialog(selected,apiKeyName.getText().toString().trim());
         });
         button("CANCELAR UNA ORDEN PENDIENTE",()->{
             int selected=provider.getSelectedItemPosition();
             if(selected<=1) showHyperliquidCancelDialog(selected);
-            else if(selected==6) toast("En Uniswap no hay órdenes abiertas persistentes en el flujo AMM.");
             else showSoDexCancelDialog(selected,apiKeyName.getText().toString().trim());
         });
         button("CONFIGURAR APALANCAMIENTO (SoDEX PERPETUOS)",()->{
@@ -471,166 +461,6 @@ public class MainActivity extends Activity {
             }).show();
     }
 
-    private void showUniswapSwapDialog() {
-        EditText chain=field("Red blockchain ID (1 Ethereum, 56 BNB, 8453 Base, 42161 Arbitrum)");
-        EditText tokenIn=field("Token de entrada (contrato ERC-20 o address nativa 0x000...000)");
-        EditText tokenOut=field("Token de salida (contrato ERC-20)");
-        EditText amount=field("Cantidad de entrada en unidades mínimas del token (valor técnico)");
-        EditText slippage=field("Deslizamiento máximo permitido en % (ej. 0.5)");slippage.setText("0.5");
-        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
-        form.addView(chain);form.addView(tokenIn);form.addView(tokenOut);form.addView(amount);form.addView(slippage);
-        new android.app.AlertDialog.Builder(this).setTitle("Uniswap · Swap EVM")
-            .setMessage("La API cotiza; TREVALIQ firma y transmite localmente. Solo rutas CLASSIC AMM mediante el proxy oficial. UniswapX, wrap/unwrap, bridge y multi-chain se rechazan por seguridad.")
-            .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("OBTENER COTIZACIÓN",(d,w)->{
-                int chainId;try{chainId=Integer.parseInt(chain.getText().toString().trim());if(chainId<=0)throw new Exception();}catch(Exception ex){toast("Chain ID inválido.");return;}
-                String tin=tokenIn.getText().toString().trim(),tout=tokenOut.getText().toString().trim(),amt=amount.getText().toString().trim();
-                double slip;try{slip=Double.parseDouble(slippage.getText().toString().trim());if(slip<=0||slip>5)throw new Exception();}catch(Exception ex){toast("Slippage debe ser mayor que 0 y máximo 5%.");return;}
-                if(!tin.matches("(?i)0x[0-9a-f]{40}")||!tout.matches("(?i)0x[0-9a-f]{40}")||!amt.matches("[0-9]+")){toast("Direcciones de tokens o cantidad inválidas.");return;}
-                io.execute(()->{
-                    try{
-                        String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_6");
-                        String apiKey=LocalSecretVault.get(MainActivity.this,"uniswap_api_key");
-                        String rpc=LocalSecretVault.get(MainActivity.this,"uniswap_rpc_url");
-                        if(key==null||apiKey==null||rpc==null)throw new IllegalStateException("Guarda primero la clave EVM, API Key de Uniswap y RPC HTTPS.");
-                        String address=UniswapExecutionService.addressFromPrivateKey(key);
-                        JSONObject request=new JSONObject();request.put("tokenIn",tin);request.put("tokenOut",tout);
-                        request.put("tokenInChainId",chainId);request.put("tokenOutChainId",chainId);
-                        request.put("type","EXACT_INPUT");request.put("amount",amt);request.put("swapper",address);
-                        request.put("slippageTolerance",slip);
-                        JSONObject response=UniswapExecutionService.postQuote(apiKey,request);
-                        JSONObject quote=response.optJSONObject("quote");
-                        if(quote==null)throw new IllegalStateException("Uniswap no devolvió una cotización válida: "+response);
-                        validateUniswapQuote(quote,request);
-                        String routing=response.optString("routing","");
-                        if(!"CLASSIC".equals(routing))
-                            throw new IllegalStateException("Ruta "+routing+" no habilitada en esta integración. No se envió ninguna transacción.");
-                        if(response.opt("permitData")!=null && response.opt("permitData")!=JSONObject.NULL)
-                            throw new IllegalStateException("La cotización requiere Permit2. Se cancela: esta versión solo acepta flujo de aprobación ERC-20 directa.");
-                        JSONObject input=quote.optJSONObject("input");
-                        if(input==null)throw new IllegalStateException("La cotización no contiene el token/importe de entrada.");
-                        JSONObject approvalRequest=new JSONObject();
-                        approvalRequest.put("walletAddress",address);approvalRequest.put("token",input.optString("token",tin));
-                        approvalRequest.put("amount",input.optString("amount",amt));approvalRequest.put("chainId",chainId);
-                        approvalRequest.put("includeGasInfo",true);
-                        JSONObject approvalResponse=response.optBoolean("isTokenApprovalApplicable",true)
-                            ?UniswapExecutionService.checkApproval(apiKey,approvalRequest):new JSONObject();
-                        if(approvalResponse.optJSONObject("cancel")!=null)
-                            throw new IllegalStateException("Este token requiere resetear una aprobación anterior. Ese flujo no está habilitado; no se enviará ninguna transacción.");
-                        JSONObject approval=approvalResponse.optJSONObject("approval");
-                        if(approval!=null && approval.length()>0){
-                            String approvalSummary=describeExactApproval(approval,input.optString("token"),input.optString("amount"),chainId);
-                            runOnUiThread(()->new android.app.AlertDialog.Builder(MainActivity.this)
-                                .setTitle("Aprobación ERC-20 requerida")
-                                .setMessage(approvalSummary+"\nSe enviará solo la aprobación exacta indicada por Uniswap. No se permiten autorizaciones ilimitadas.")
-                                .setNegativeButton("Cancelar",null).setPositiveButton("APROBAR TOKEN",(ad,aw)->io.execute(()->{
-                                    try{
-                                        String tx=UniswapExecutionService.broadcast(key,rpc,approval,true);
-                                        org.web3j.protocol.core.methods.response.TransactionReceipt receipt=UniswapExecutionService.waitForReceipt(rpc,tx,180);
-                                        runOnUiThread(()->toast("Aprobación confirmada: "+receipt.getTransactionHash()));
-                                        requestAndConfirmUniswapSwap(apiKey,rpc,key,address,chainId,request);
-                                    }catch(Exception ex){showError(ex);}
-                                })).show());
-                        }else{
-                            requestAndConfirmUniswapSwap(apiKey,rpc,key,address,chainId,request);
-                        }
-                        runOnUiThread(()->renderJson("Cotización Uniswap · "+routing,response));
-                    }catch(Exception ex){showError(ex);}
-                });
-            }).show();
-    }
-
-    private void validateUniswapQuote(JSONObject quote,JSONObject request) {
-        JSONObject input=quote.optJSONObject("input"),output=quote.optJSONObject("output");
-        if(input==null||output==null)throw new IllegalStateException("La cotización no contiene entrada y salida verificables.");
-        if(!request.optString("tokenIn").equalsIgnoreCase(input.optString("token"))
-                ||!request.optString("tokenOut").equalsIgnoreCase(output.optString("token"))
-                ||!request.optString("amount").equals(input.optString("amount")))
-            throw new IllegalStateException("Los tokens o la cantidad de la cotización no coinciden con la solicitud.");
-        try {
-            if(new java.math.BigInteger(output.optString("minimumAmount","0")).signum()<=0)
-                throw new IllegalStateException("La salida mínima cotizada no es positiva.");
-        } catch(NumberFormatException ex) {
-            throw new IllegalStateException("La salida mínima de Uniswap no es válida.");
-        }
-    }
-
-    private String describeExactApproval(JSONObject tx,String expectedToken,String expectedAmount,int expectedChainId) {
-        String data=tx.optString("data","");String to=tx.optString("to","");
-        if(!to.matches("(?i)0x[0-9a-f]{40}")||!to.equalsIgnoreCase(expectedToken))
-            throw new IllegalStateException("El contrato de aprobación no coincide con el token cotizado. Se cancela.");
-        String nativeValue=tx.optString("value","0");
-        java.math.BigInteger nativeAmount;
-        try{nativeAmount=new java.math.BigInteger(nativeValue.startsWith("0x")?nativeValue.substring(2):nativeValue,nativeValue.startsWith("0x")?16:10);}
-        catch(Exception ex){throw new IllegalStateException("Valor nativo de aprobación inválido.");}
-        if(tx.optInt("chainId",expectedChainId)!=expectedChainId||nativeAmount.signum()!=0)
-            throw new IllegalStateException("La aprobación contiene una red o un valor nativo inesperado. Se cancela.");
-        if(!data.matches("(?i)0x095ea7b3[0-9a-f]{128}"))
-            throw new IllegalStateException("La aprobación no es un ERC-20 approve(address,uint256) estándar. Se cancela por seguridad.");
-        String spender="0x"+data.substring(34,74);
-        if(!spender.equalsIgnoreCase("0x0000000085E102724e78eCd2F45DC9cA239Affad"))
-            throw new IllegalStateException("El spender no coincide con el proxy oficial de aprobación Uniswap. Se cancela.");
-        String rawAmount=data.substring(74,138);
-        java.math.BigInteger allowance=new java.math.BigInteger(rawAmount,16);
-        if(allowance.equals(java.math.BigInteger.ONE.shiftLeft(256).subtract(java.math.BigInteger.ONE)))
-            throw new IllegalStateException("Uniswap solicita aprobación ilimitada. Se cancela; no se conceden allowances ilimitadas.");
-        java.math.BigInteger required=new java.math.BigInteger(expectedAmount);
-        if(!allowance.equals(required))
-            throw new IllegalStateException("La allowance no coincide exactamente con la cantidad cotizada. Se cancela.");
-        return "Contrato token: "+to+"\nSpender autorizado: "+spender+"\nAllowance exacta (unidades mínimas): "+allowance;
-    }
-
-    private void requestAndConfirmUniswapSwap(String apiKey,String rpc,String key,String address,int chainId,JSONObject quoteRequest) {
-        io.execute(()->{
-            try{
-                JSONObject fresh=UniswapExecutionService.postQuote(apiKey,quoteRequest);
-                JSONObject quote=fresh.optJSONObject("quote");
-                if(quote==null)throw new IllegalStateException("No se pudo renovar la cotización.");
-                validateUniswapQuote(quote,quoteRequest);
-                String routing=fresh.optString("routing","");
-                if(!"CLASSIC".equals(routing))
-                    throw new IllegalStateException("La ruta cambió a "+routing+". No se enviará.");
-                if(fresh.opt("permitData")!=null && fresh.opt("permitData")!=JSONObject.NULL)
-                    throw new IllegalStateException("La cotización renovada requiere Permit2; se cancela.");
-                JSONObject input=quote.optJSONObject("input");
-                if(input!=null && fresh.optBoolean("isTokenApprovalApplicable",true)){
-                    JSONObject check=new JSONObject();check.put("walletAddress",address);check.put("token",input.optString("token"));
-                    check.put("amount",input.optString("amount"));check.put("chainId",chainId);
-                    JSONObject approvalCheck=UniswapExecutionService.checkApproval(apiKey,check);
-                    if(approvalCheck.optJSONObject("cancel")!=null)throw new IllegalStateException("El token requiere resetear una aprobación anterior. Se cancela el swap.");
-                    JSONObject approval=approvalCheck.optJSONObject("approval");
-                    if(approval!=null && approval.length()>0)throw new IllegalStateException("La aprobación todavía no aparece confirmada. No se enviará el swap.");
-                }
-                JSONObject body=new JSONObject();body.put("quote",quote);
-                JSONObject swapResponse=UniswapExecutionService.postSwap(apiKey,body);
-                JSONObject swap=swapResponse.optJSONObject("swap");
-                if(swap==null)throw new IllegalStateException("Uniswap no devolvió transacción swap.");
-                if(!address.equalsIgnoreCase(swap.optString("from",""))||swap.optInt("chainId",chainId)!=chainId)
-                    throw new IllegalStateException("La transacción no coincide con la wallet o red elegida.");
-                if(!"0x0000000085E102724e78eCd2F45DC9cA239Affad".equalsIgnoreCase(swap.optString("to","")))
-                    throw new IllegalStateException("El destino no coincide con el proxy oficial Uniswap de esta ruta. Se cancela.");
-                String data=swap.optString("data","");
-                if(!data.matches("(?i)0x[0-9a-f]+")||data.length()<4)
-                    throw new IllegalStateException("Calldata vacía o inválida; swap cancelado.");
-                JSONObject quotedInput=quote.optJSONObject("input"),quotedOutput=quote.optJSONObject("output");
-                String summary="Red: "+chainId+"\nSwap AMM: "+(quotedInput==null?"token de entrada":quotedInput.optString("amount")+" "+quotedInput.optString("token"))
-                    +" → "+(quotedOutput==null?"token de salida":quotedOutput.optString("amount")+" "+quotedOutput.optString("token"))
-                    +"\nSalida mínima: "+(quotedOutput==null?"no disponible":quotedOutput.optString("minimumAmount"))
-                    +"\nDesde: "+swap.optString("from")+"\nProxy Uniswap: "+swap.optString("to")
-                    +"\nValor nativo (wei): "+swap.optString("value","0")+"\nGas: "+swap.optString("gasLimit","estimación API no disponible")
-                    +"\nCalldata: "+((data.length()-2)/2)+" bytes\nRuta: "+routing;
-                runOnUiThread(()->new android.app.AlertDialog.Builder(MainActivity.this).setTitle("CONFIRMAR SWAP REAL")
-                    .setMessage(summary+"\nComprueba token, importe, salida y slippage en la cotización anterior. Esta operación gastará fondos reales.")
-                    .setNegativeButton("NO ENVIAR",null).setPositiveButton("FIRMAR Y TRANSMITIR",(d,w)->io.execute(()->{
-                        try{
-                            String txHash=UniswapExecutionService.broadcast(key,rpc,swap,true);
-                            org.web3j.protocol.core.methods.response.TransactionReceipt receipt=UniswapExecutionService.waitForReceipt(rpc,txHash,180);
-                            runOnUiThread(()->{card("Swap confirmado en blockchain",receipt.getTransactionHash());toast("Swap confirmado.");});
-                        }catch(Exception ex){showError(ex);}
-                    })).show());
-            }catch(Exception ex){showError(ex);}
-        });
-    }
-
     private void showSoDexOrderDialog(int providerIndex,String apiKeyName) {
         boolean spot=(providerIndex==2||providerIndex==4);
         boolean testnet=(providerIndex==4||providerIndex==5);
@@ -692,8 +522,9 @@ public class MainActivity extends Activity {
     }
 
     private void dexPage() {
-        content.addView(text("DEX · Exchanges descentralizados",23,white,true));
-        content.addView(text("DEX significa exchange descentralizado: operas desde tu propia wallet mediante protocolos y contratos en una blockchain. Wallet = cartera digital; dirección pública = identificador que puedes compartir, nunca la clave privada. Red = blockchain usada. Swap = cambiar un token por otro. Gas = comisión de red. Slippage = diferencia posible entre precio cotizado y precio final.",14,muted,false));
+        content.addView(text("DEX · selecciona el protocolo donde vas a operar",23,white,true));
+        content.addView(text("Hyperliquid: contratos perpetuos. SoDEX: compra/venta Spot y contratos perpetuos. Selecciona el protocolo y entorno en la pantalla Trading seguro; esta sección de wallets solo supervisa direcciones públicas. Uniswap ya no forma parte de TREVALIQ.",14,muted,false));
+        button("ELEGIR DEX Y ABRIR OPERACIONES",()->home("Trading seguro"));
         content.addView(text("En perpetuos: LONG gana si el precio sube; SHORT gana si baja. Apalancamiento amplifica ganancias y pérdidas. Mainnet usa fondos reales; Testnet es una red de pruebas.",13,muted,false));
         content.addView(text("Registra solo direcciones públicas. Nunca pegues claves privadas ni frases semilla.",13,muted,false));
         chainSpinner=spinner(new String[]{"ethereum","bsc","arbitrum","base","optimism","polygon","avalanche","zksync","linea","solana"});
