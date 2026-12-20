@@ -77,6 +77,7 @@ export class PrismaCexStore {
         sandbox: !!record.sandbox,
         status: record.status,
         failures: record.failures ?? 0,
+        tradingAuthorized: !!record.tradingAuthorized,
         permissions: raw,
         canRead: !!p.canRead,
         canTrade: !!p.canTrade,
