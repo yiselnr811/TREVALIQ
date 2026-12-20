@@ -47,9 +47,10 @@ export class CexService {
   }
 
   /**
-   * Conecta una cuenta. Rechaza (sin guardar nada) si la key puede operar,
-   * retirar o transferir. Si el exchange no permite consultar permisos
-   * (KuCoin), exige que el usuario confirme que la key es solo lectura.
+   * Conecta una cuenta. Rechaza cualquier API Key que permita retiros o transferencias.
+   * Si el exchange detecta trading, exige confirmación explícita del usuario.
+   * Si el exchange no permite verificar todos los permisos, guarda por separado
+   * la autorización declarada por el usuario y deja la verificación como incompleta.
    */
   async connect(userId: string, exchange: ExchangeId, creds: Credentials,
                 opts: AdapterOptions & { attestReadOnly?: boolean; attestTrading?: boolean } = {}) {
