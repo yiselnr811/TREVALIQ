@@ -98,12 +98,13 @@ public class MainActivity extends Activity {
     private void home(String target) {
         screen=target; base(target);
         LinearLayout nav=new LinearLayout(this); nav.setBackgroundColor(panel); nav.setGravity(Gravity.CENTER);
-        navItem(nav,"Inicio"); navItem(nav,"CEX"); navItem(nav,"DEX"); navItem(nav,"Trading seguro"); navItem(nav,"Salir");
+        navItem(nav,"Inicio"); navItem(nav,"CEX"); navItem(nav,"DEX"); navItem(nav,"Trading seguro"); navItem(nav,"Notificaciones"); navItem(nav,"Salir");
         root.addView(nav,new LinearLayout.LayoutParams(-1,dp(56)));
         if("Inicio".equals(target)) dashboard();
         else if("CEX".equals(target)) cexPage();
         else if("DEX".equals(target)) dexPage();
         else if("Trading seguro".equals(target)) secureTradingKeysPage();
+        else if("Notificaciones".equals(target)) smsPage();
     }
 
     private void dashboard() {
@@ -273,6 +274,30 @@ public class MainActivity extends Activity {
 
 
     /** Local key custody and DEX execution screens. Private keys never leave this device. */
+    private void smsPage() {
+        content.addView(text("Notificaciones SMS de operaciones",22,white,true));
+        content.addView(text("TREVALIQ enviará avisos desde Render mediante Twilio cuando una orden CEX sea aceptada o cuando la app reporte una operación DEX. No significa necesariamente que la orden ya se haya ejecutado por completo.",13,muted,false));
+        EditText phone=field("Teléfono en formato internacional, ej. +15551234567");
+        CheckBox enabled=new CheckBox(this);enabled.setText("ACTIVAR NOTIFICACIONES SMS");enabled.setTextColor(white);
+        CheckBox cex=new CheckBox(this);cex.setText("Avisos de operaciones CEX");cex.setChecked(true);cex.setTextColor(white);
+        CheckBox dex=new CheckBox(this);dex.setText("Avisos de operaciones DEX");dex.setChecked(true);dex.setTextColor(white);
+        content.addView(phone);content.addView(enabled);content.addView(cex);content.addView(dex);
+        apiAsync("GET","/notifications/sms/settings",null,obj->{
+            JSONObject cfg=obj.optJSONObject("settings");
+            if(cfg!=null){phone.setText(cfg.optString("phone",""));enabled.setChecked(cfg.optBoolean("enabled",false));JSONObject events=cfg.optJSONObject("events");if(events!=null){cex.setChecked(events.optBoolean("cex",true));dex.setChecked(events.optBoolean("dex",true));}}
+            card("Proveedor SMS",obj.optBoolean("providerConfigured")?"Twilio está configurado en Render":"Falta configurar las credenciales de Twilio en Render.");
+        });
+        button("GUARDAR CONFIGURACIÓN SMS",()->{
+            String number=phone.getText().toString().trim();
+            if(!number.matches("\\+[1-9][0-9]{7,14}")){toast("Usa formato internacional E.164, por ejemplo +15551234567.");return;}
+            JSONObject body=new JSONObject();
+            try{JSONObject events=new JSONObject();events.put("cex",cex.isChecked());events.put("dex",dex.isChecked());body.put("enabled",enabled.isChecked());body.put("phone",number);body.put("events",events);}catch(Exception ignored){}
+            apiAsync("PUT","/notifications/sms/settings",body,obj->toast("Preferencias SMS guardadas. Proveedor configurado: "+(obj.optBoolean("providerConfigured")?"sí":"no")));
+        });
+        button("ENVIAR SMS DE PRUEBA",()->apiAsync("POST","/notifications/sms/test",new JSONObject(),obj->toast("Solicitud de SMS de prueba aceptada por Twilio.")));
+        content.addView(text("Las credenciales del proveedor nunca se guardan en el APK. Se configuran como variables privadas del servicio API en Render.",12,muted,false));
+    }
+
     private void secureTradingKeysPage() {
         content.addView(text("Trading DEX · elige dónde operar",23,white,true));
         content.addView(text("Selecciona primero el protocolo DEX y el entorno. La clave de firma se cifra localmente con Android Keystore y no se envía a Render. Hyperliquid usa una API Wallet/Agent autorizada; SoDEX firma las operaciones localmente. Revisa siempre la red y confirma cada operación.",13,muted,false));
@@ -371,6 +396,7 @@ public class MainActivity extends Activity {
                             String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+providerIndex);
                             if(key==null)throw new IllegalStateException("No hay clave guardada para esta red.");
                             JSONObject result=HyperliquidOrderService.submitLimitOrder(testnet,key,c,ai,sd.equals("buy"),sz,px,reduceOnly.isChecked(),tif.getSelectedItem().toString().substring(0,3),System.currentTimeMillis(),true);
+                            notifyDexOperation("hyperliquid","perps",testnet?"testnet":"mainnet",sd.equals("buy")?"Comprar":"Vender",c,"Aceptada por Hyperliquid",result.optString("status",""));
                             runOnUiThread(()->renderJson("Respuesta Hyperliquid · "+(testnet?"Testnet":"Mainnet"),result));
                         }catch(Exception ex){showError(ex);}
                     })).show();
@@ -515,6 +541,7 @@ public class MainActivity extends Activity {
                             if(!spot)params.put("symbolID",symbolIdValue);
                             JSONArray orders=new JSONArray();orders.put(item);params.put("orders",orders);
                             JSONObject result=SoDexTradingService.submitOrder(product,testnet,apiKeyName,key,"newOrder",params);
+                            notifyDexOperation("sodex",product,testnet?"testnet":"mainnet",sd.equals("buy")?"Comprar":"Vender",sym,"Solicitud aceptada por SoDEX",cl);
                             runOnUiThread(()->renderJson("Respuesta SoDEX "+product.toUpperCase(),result));
                         }catch(Exception ex){showError(ex);}
                     })).show();
@@ -523,8 +550,11 @@ public class MainActivity extends Activity {
 
     private void dexPage() {
         content.addView(text("DEX · selecciona el protocolo donde vas a operar",23,white,true));
-        content.addView(text("Hyperliquid: contratos perpetuos. SoDEX: compra/venta Spot y contratos perpetuos. Selecciona el protocolo y entorno en la pantalla Trading seguro; esta sección de wallets solo supervisa direcciones públicas. Uniswap ya no forma parte de TREVALIQ.",14,muted,false));
-        button("ELEGIR DEX Y ABRIR OPERACIONES",()->home("Trading seguro"));
+        content.addView(text("Hyperliquid: contratos perpetuos. SoDEX: compra/venta Spot y contratos perpetuos. Elige aquí el protocolo y entorno que quieres usar. La sección de wallets solo supervisa direcciones públicas.",14,muted,false));
+        Spinner activeDex=spinner(new String[]{"Hyperliquid · Perpetuos · RED REAL","Hyperliquid · Perpetuos · RED DE PRUEBA","SoDEX · Compra/venta Spot · RED REAL","SoDEX · Contratos Perpetuos · RED REAL","SoDEX · Compra/venta Spot · RED DE PRUEBA","SoDEX · Contratos Perpetuos · RED DE PRUEBA"});
+        activeDex.setSelection(getSharedPreferences(PREFS,MODE_PRIVATE).getInt("selected_dex_provider",0));
+        content.addView(text("DEX ACTIVO",13,accent,true));content.addView(activeDex);
+        button("GUARDAR DEX ACTIVO Y ABRIR OPERACIONES",()->{getSharedPreferences(PREFS,MODE_PRIVATE).edit().putInt("selected_dex_provider",activeDex.getSelectedItemPosition()).apply();home("Trading seguro");});
         content.addView(text("En perpetuos: LONG gana si el precio sube; SHORT gana si baja. Apalancamiento amplifica ganancias y pérdidas. Mainnet usa fondos reales; Testnet es una red de pruebas.",13,muted,false));
         content.addView(text("Registra solo direcciones públicas. Nunca pegues claves privadas ni frases semilla.",13,muted,false));
         chainSpinner=spinner(new String[]{"ethereum","bsc","arbitrum","base","optimism","polygon","avalanche","zksync","linea","solana"});
@@ -581,6 +611,16 @@ public class MainActivity extends Activity {
                 if(!id.isEmpty()){button("CONSULTAR AHORA · "+w.optString("chain",""),()->apiAsync("POST","/dex/watches/"+id+"/poll",new JSONObject(),res->renderJson("Resultado DEX",res)));button("ELIMINAR SEGUIMIENTO",()->new android.app.AlertDialog.Builder(this).setTitle("Eliminar seguimiento").setMessage("Se dejará de consultar esta dirección pública.").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,wg)->apiAsync("DELETE","/dex/watches/"+id,null,res->{toast("Seguimiento eliminado.");loadDex();})).show());}
             }
         });
+    }
+
+    private void notifyDexOperation(String exchange,String product,String network,String action,String symbol,String status,String reference) {
+        try {
+            JSONObject body=new JSONObject();
+            body.put("exchange",exchange);body.put("product",product);body.put("network",network);
+            body.put("action",action);body.put("symbol",symbol);body.put("status",status);
+            if(reference!=null&&!reference.isEmpty())body.put("reference",reference);
+            request("POST","/notifications/sms/operation",body,true);
+        } catch(Exception ignored) { }
     }
 
     private void apiAsync(String method,String path,JSONObject body,OnResult success) {
