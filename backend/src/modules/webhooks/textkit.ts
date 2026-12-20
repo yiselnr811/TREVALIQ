@@ -48,7 +48,8 @@ const textkitWebhookRoutes: FastifyPluginAsync = async app => {
         const root = row.settings && typeof row.settings === "object" ? row.settings as Record<string, any> : {};
         return root.sms?.phone === event.data?.from;
       });
-      await app.prisma.auditLog.create({
+      const priorEvent = await app.prisma.auditLog.findFirst({ where: { action: "SMS_INBOUND_RECEIVED", resourceId: event.id }, select: { id: true } });
+      if (!priorEvent) await app.prisma.auditLog.create({
         data: {
           userId: owner?.userId ?? null,
           action: "SMS_INBOUND_RECEIVED",
