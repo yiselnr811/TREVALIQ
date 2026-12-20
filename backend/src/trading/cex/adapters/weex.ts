@@ -14,7 +14,7 @@ const mapPosition = (p: any): Position => ({
   unrealizedPnl: num(p.unrealizePnl), leverage: num(p.leverage),
 });
 
-/** WEEX Spot: lectura, creación y cancelación de órdenes; Futures permanece solo lectura. */
+/** WEEX Spot y Perpetuos: lectura, envío y cancelación donde los endpoints están implementados. */
 export const createWeex: AdapterFactory = (creds, _opts = {}, http) => {
   if (!creds.passphrase) throw new CexError('AUTH', 'weex', 'WEEX requiere API Passphrase');
   const spot = http ?? new HttpClient({
