@@ -98,20 +98,20 @@ public class MainActivity extends Activity {
     private void home(String target) {
         screen=target; base(target);
         LinearLayout nav=new LinearLayout(this); nav.setBackgroundColor(panel); nav.setGravity(Gravity.CENTER);
-        navItem(nav,"Inicio"); navItem(nav,"CEX"); navItem(nav,"DEX"); navItem(nav,"Trading seguro"); navItem(nav,"Notificaciones"); navItem(nav,"Salir");
+        navItem(nav,"Inicio"); navItem(nav,"CEX"); navItem(nav,"DEX"); navItem(nav,"Trading seguro"); navItem(nav,"SMS"); navItem(nav,"Salir");
         root.addView(nav,new LinearLayout.LayoutParams(-1,dp(56)));
         if("Inicio".equals(target)) dashboard();
         else if("CEX".equals(target)) cexPage();
         else if("DEX".equals(target)) dexPage();
         else if("Trading seguro".equals(target)) secureTradingKeysPage();
-        else if("Notificaciones".equals(target)) smsPage();
+        else if("SMS".equals(target)) smsPage();
     }
 
     private void dashboard() {
         content.addView(text("Centro de operaciones",24,white,true));
         content.addView(text("Backend: " + API,12,muted,false));
         card("CEX · Trading en exchanges centralizados","Conecta Binance, Bybit, KuCoin, OKX, MEXC o WEEX. Puedes consultar el mercado y enviar órdenes Spot o de futuros cuando la API Key tenga permiso de trading.","CEX");
-        card("DEX","Supervisa wallets EVM, Solana y mercados/posiciones de Hyperliquid.","DEX");
+        card("DEX · Hyperliquid y SoDEX","Selecciona el protocolo activo y el entorno real o de prueba antes de consultar u operar.","DEX");
         card("Seguridad","TREVALIQ puede enviar órdenes de compra/venta con tu autorización. No solicita permisos de retiro ni transferencia y nunca pide frases semilla.");
         card("Trading seguro","Almacena las claves de Hyperliquid y SoDEX localmente con Android Keystore.","Trading seguro");
         button("COMPROBAR API Y BASE DE DATOS",()->{
@@ -157,8 +157,13 @@ public class MainActivity extends Activity {
             for(int i=0;i<arr.length();i++){
                 JSONObject c=arr.optJSONObject(i); if(c==null)continue;
                 String id=c.optString("id","");
+                JSONObject permissions=c.optJSONObject("permissions");
+                String permissionSummary=permissions!=null&&permissions.optBoolean("verified")
+                    ?"Permisos verificados por el exchange: "+formatValue(permissions)
+                    :"El exchange no permite verificar todos los permisos desde su API. Comprueba en su panel que trading esté activo y retiros/transferencias desactivados.";
                 card("ESTÁS EN: "+c.optString("exchange","Exchange").toUpperCase()+" · Estado: "+c.optString("status","no informado"),
-                    "Trading autorizado: "+(c.optBoolean("tradingAuthorized")?"SÍ · confirmado":"NO · requiere reconectar")+"\nPermisos informados por el exchange: "+formatValue(c.optJSONObject("permissions"))+"\nID: "+id);
+                    "Trading autorizado en TREVALIQ: "+(c.optBoolean("tradingAuthorized")?"SÍ · confirmado":"NO · revoca y vuelve a conectar")+
+                    "\n"+permissionSummary+"\nID: "+id);
                 if(!id.isEmpty()){
                     button("VER SALDOS · "+c.optString("exchange","").toUpperCase(),()->fetchCex(id,"balances",c.optString("exchange","")));
                     button("VER PRECIOS DEL MERCADO",()->fetchCex(id,"prices",c.optString("exchange","")));
