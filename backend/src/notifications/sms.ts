@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 
 export type SmsEventKind = "cex" | "dex" | "test";
@@ -18,26 +19,51 @@ export async function smsConfiguration(prisma: PrismaClient, userId: string) {
   return readSettings(pref?.settings);
 }
 
-export function smsProviderConfigured() {
-  return !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN &&
-    (process.env.TWILIO_FROM_NUMBER || process.env.TWILIO_MESSAGING_SERVICE_SID));
+export function activeSmsProvider() {
+  if (process.env.TEXTKIT_API_KEY) return "TextKit";
+  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN &&
+    (process.env.TWILIO_FROM_NUMBER || process.env.TWILIO_MESSAGING_SERVICE_SID)) return "Twilio";
+  return "none";
 }
 
-/** Sends transactional SMS from Render. Provider credentials are never returned to the app. */
+export function smsProviderConfigured() {
+  return activeSmsProvider() !== "none";
+}
+
+/** Sends transactional SMS through TextKit when configured; Twilio remains a fallback. */
 export async function sendUserSms(prisma: PrismaClient, userId: string, body: string, kind: SmsEventKind) {
   const settings = await smsConfiguration(prisma, userId);
   if (kind !== "test" && (!settings.enabled || !settings.events[kind])) return { sent: false, reason: "disabled" as const };
   if (!settings.phone) return { sent: false, reason: "phone_not_configured" as const };
+
+  const provider = activeSmsProvider();
+  if (provider === "TextKit") {
+    const apiKey = process.env.TEXTKIT_API_KEY!;
+    const from = process.env.TEXTKIT_FROM_NUMBER;
+    const response = await fetch("https://api.jointextkit.com/v1/messages", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + apiKey,
+        "Content-Type": "application/json",
+        "Idempotency-Key": randomUUID()
+      },
+      body: JSON.stringify({ to: settings.phone, ...(from ? { from } : {}), body: body.slice(0, 1600) })
+    });
+    if (!response.ok) throw new Error(`TextKit rechazó el envío (HTTP ${response.status}).`);
+    const result = await response.json() as { id?: string; status?: string; simulated?: boolean };
+    return { sent: true, provider: "TextKit", sid: result.id ?? null, status: result.status ?? "accepted", simulated: result.simulated === true };
+  }
+
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
   const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const from = process.env.TWILIO_FROM_NUMBER;
+  const fromNumber = process.env.TWILIO_FROM_NUMBER;
   const messagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
-  if (!accountSid || !authToken || (!from && !messagingServiceSid)) {
+  if (!accountSid || !authToken || (!fromNumber && !messagingServiceSid)) {
     return { sent: false, reason: "provider_not_configured" as const };
   }
   const form = new URLSearchParams({ To: settings.phone, Body: body.slice(0, 1400) });
   if (messagingServiceSid) form.set("MessagingServiceSid", messagingServiceSid);
-  else form.set("From", from!);
+  else form.set("From", fromNumber!);
   const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
     method: "POST",
     headers: {
@@ -46,10 +72,7 @@ export async function sendUserSms(prisma: PrismaClient, userId: string, body: st
     },
     body: form
   });
-  if (!response.ok) {
-    // Do not include Twilio's response body: it can contain phone numbers or account details.
-    throw new Error(`El proveedor SMS rechazó el envío (HTTP ${response.status}).`);
-  }
+  if (!response.ok) throw new Error(`Twilio rechazó el envío (HTTP ${response.status}).`);
   const result = await response.json() as { sid?: string; status?: string };
-  return { sent: true, sid: result.sid ?? null, status: result.status ?? "accepted" };
+  return { sent: true, provider: "Twilio", sid: result.sid ?? null, status: result.status ?? "accepted", simulated: false };
 }
