@@ -93,6 +93,7 @@ model ExchangeConnection {
   sandbox Boolean @default(false)
   status String @default("connected")
   failures Int @default(0)
+  tradingAuthorized Boolean @default(false)
   canTrade Boolean @default(false)
   canWithdraw Boolean @default(false)
   canTransfer Boolean @default(false)

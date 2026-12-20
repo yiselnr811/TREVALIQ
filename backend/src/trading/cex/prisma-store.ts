@@ -14,6 +14,7 @@ export class PrismaCexStore {
       encrypted: row.credentialsEncrypted,
       status: row.status,
       failures: row.failures ?? 0,
+      tradingAuthorized: row.tradingAuthorized ?? false,
       permissions: {
         raw: row.permissions ?? [],
         canRead: row.canRead ?? false,
@@ -56,6 +57,7 @@ export class PrismaCexStore {
         sandbox: !!record.sandbox,
         status: record.status,
         failures: record.failures ?? 0,
+        tradingAuthorized: !!record.tradingAuthorized,
         permissions: raw,
         canRead: !!p.canRead,
         canTrade: !!p.canTrade,
@@ -75,6 +77,7 @@ export class PrismaCexStore {
         sandbox: !!record.sandbox,
         status: record.status,
         failures: record.failures ?? 0,
+        tradingAuthorized: !!record.tradingAuthorized,
         permissions: raw,
         canRead: !!p.canRead,
         canTrade: !!p.canTrade,

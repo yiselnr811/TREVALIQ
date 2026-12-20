@@ -8,7 +8,7 @@ export type ConnectionStatus = 'connected' | 'disconnected' | 'permission_error'
 
 export interface ConnectionRecord {
   id: string; userId: string; exchange: ExchangeId; sandbox: boolean;
-  encrypted: string; status: ConnectionStatus; failures: number;
+  encrypted: string; status: ConnectionStatus; failures: number; tradingAuthorized: boolean;
   permissions: PermissionReport; lastOkAt?: number; lastError?: string; createdAt: number;
 }
 export interface ConnectionStore {
@@ -27,7 +27,7 @@ export class MemoryStore implements ConnectionStore {
 
 /** Vista pública: NUNCA incluye credenciales ni el blob cifrado. */
 export const toPublic = (r: ConnectionRecord) => ({
-  id: r.id, exchange: r.exchange, sandbox: r.sandbox, status: r.status,
+  id: r.id, exchange: r.exchange, sandbox: r.sandbox, status: r.status, tradingAuthorized: !!r.tradingAuthorized,
   permissions: { canRead: r.permissions.canRead, canTrade: r.permissions.canTrade, canWithdraw: r.permissions.canWithdraw, canTransfer: r.permissions.canTransfer, verified: r.permissions.verified },
   lastOkAt: r.lastOkAt, lastError: r.lastError,
 });
@@ -47,9 +47,10 @@ export class CexService {
   }
 
   /**
-   * Conecta una cuenta. Rechaza (sin guardar nada) si la key puede operar,
-   * retirar o transferir. Si el exchange no permite consultar permisos
-   * (KuCoin), exige que el usuario confirme que la key es solo lectura.
+   * Conecta una cuenta. Rechaza cualquier API Key que permita retiros o transferencias.
+   * Si el exchange detecta trading, exige confirmación explícita del usuario.
+   * Si el exchange no permite verificar todos los permisos, guarda por separado
+   * la autorización declarada por el usuario y deja la verificación como incompleta.
    */
   async connect(userId: string, exchange: ExchangeId, creds: Credentials,
                 opts: AdapterOptions & { attestReadOnly?: boolean; attestTrading?: boolean } = {}) {
@@ -65,7 +66,7 @@ export class CexService {
     const id = randomUUID();
     await this.store.save({
       id, userId, exchange, sandbox: !!opts.sandbox, encrypted: this.vault.encrypt(creds, id),
-      status: 'connected', failures: 0, permissions: perms, lastOkAt: Date.now(), createdAt: Date.now(),
+      status: 'connected', failures: 0, tradingAuthorized: !!opts.attestTrading, permissions: perms, lastOkAt: Date.now(), createdAt: Date.now(),
     });
     return (await this.store.get(id))!;
   }

@@ -52,14 +52,19 @@ export class HttpClient {
     return this.request('POST', pathAndQuery, headers, body);
   }
 
+  /** Para crear órdenes: no repetir automáticamente una petición cuyo resultado sea incierto. */
+  async postOnce(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+    return this.request('POST', pathAndQuery, headers, body, 0);
+  }
+
   async delete(pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
     return this.request('DELETE', pathAndQuery, headers, body);
   }
 
-  private async request(method: 'GET' | 'POST' | 'DELETE', pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown): Promise<any> {
+  private async request(method: 'GET' | 'POST' | 'DELETE', pathAndQuery: string, headers: Record<string, string> = {}, body?: unknown, retryOverride?: number): Promise<any> {
     const f: FetchLike = this.o.fetchImpl ?? (globalThis.fetch as any);
     const sleep = this.o.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
-    const max = this.o.maxRetries ?? 2;
+    const max = retryOverride ?? this.o.maxRetries ?? 2;
     let lastErr: unknown;
     for (let attempt = 0; attempt <= max; attempt++) {
       await this.o.limiter?.take();
@@ -70,13 +75,13 @@ export class HttpClient {
         try {
           res = await f(this.o.baseUrl + pathAndQuery, { method, headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: ctrl.signal });
         } finally { clearTimeout(timer); }
-        const body = await res.text();
+        const responseText = await res.text();
         if (res.status === 429 || res.status === 418) {
           const ra = Number(res.headers.get('retry-after')) * 1000 || 1000 * 2 ** attempt;
           if (attempt < max) { await sleep(ra); continue; }
           throw new CexError('RATE_LIMIT', this.o.exchange, 'Límite de frecuencia alcanzado', ra);
         }
-        if (res.status === 451 || (res.status === 403 && /cloudfront|region|country|restricted/i.test(body)))
+        if (res.status === 451 || (res.status === 403 && /cloudfront|region|country|restricted/i.test(responseText)))
           throw new CexError('REGION', this.o.exchange, 'Servicio no disponible desde la región del backend');
         if (res.status >= 500) {
           lastErr = new CexError('EXCHANGE', this.o.exchange, `Error del exchange (${res.status})`);
@@ -84,7 +89,7 @@ export class HttpClient {
           throw lastErr;
         }
         let json: any;
-        try { json = body ? JSON.parse(body) : {}; } catch {
+        try { json = responseText ? JSON.parse(responseText) : {}; } catch {
           throw new CexError('EXCHANGE', this.o.exchange, `Respuesta no válida (${res.status})`);
         }
         return { status: res.status, json };
