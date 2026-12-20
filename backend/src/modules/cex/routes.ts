@@ -107,7 +107,7 @@ const routes: FastifyPluginAsync = async (app) => {
     try {
       const symbol=String(req.query?.symbol??"").toUpperCase();
       if(!symbol) return reply.code(400).send({error:{message:"El parámetro symbol es obligatorio."}});
-      await assertTrading(req.params.id,uid(req));
+      const connection=await assertTrading(req.params.id,uid(req));
       const adapter:any=await service().adapter(req.params.id,uid(req));
       if(typeof adapter.cancelContractOrder!=='function') return reply.code(501).send({error:{message:"Cancelación de contratos no implementada."}});
       const result=await adapter.cancelContractOrder(symbol,String(req.params.orderId));
