@@ -11,6 +11,7 @@ import deviceRoutes from "./modules/devices/routes";
 import alertRoutes from "./modules/alerts/routes";
 import eventRoutes from "./modules/events/routes";
 import notificationRoutes from "./modules/notifications/routes";
+import textkitWebhookRoutes from "./modules/webhooks/textkit";
 
 export async function buildApp() {
   const app = Fastify({
@@ -38,6 +39,7 @@ export async function buildApp() {
   await app.register(alertRoutes);
   await app.register(eventRoutes);
   await app.register(notificationRoutes, { prefix: "/notifications" });
+  await app.register(textkitWebhookRoutes, { prefix: "/webhooks/textkit" });
 
   app.get("/", async () => ({
     service: "TREVALIQ API",
