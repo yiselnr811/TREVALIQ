@@ -137,7 +137,7 @@ const routes: FastifyPluginAsync = async (app) => {
       if(b.confirmLive!==true) return reply.code(400).send({error:{message:"Se requiere confirmLive=true para cambiar el apalancamiento real."}});
       if(!b.symbol||!Number.isInteger(Number(b.leverage))||Number(b.leverage)<1||!['isolated','cross'].includes(String(b.marginMode)))
         return reply.code(400).send({error:{message:"Símbolo, leverage entero y marginMode válido son obligatorios."}});
-      await assertTrading(req.params.id,uid(req));
+      const connection=await assertTrading(req.params.id,uid(req));
       const adapter:any=await service().adapter(req.params.id,uid(req));
       if(typeof adapter.setContractLeverage!=='function') return reply.code(501).send({error:{message:"Cambio de leverage independiente no disponible para este exchange; configura el leverage en la orden."}});
       const result=await adapter.setContractLeverage(String(b.symbol).toUpperCase(),Number(b.leverage),b.marginMode);
@@ -150,7 +150,7 @@ const routes: FastifyPluginAsync = async (app) => {
     try {
       const symbol=String(req.query?.symbol??"").toUpperCase();
       if(!symbol) return reply.code(400).send({error:{message:"El parámetro symbol es obligatorio."}});
-      await assertTrading(req.params.id,uid(req));
+      const connection=await assertTrading(req.params.id,uid(req));
       const adapter:any=await service().adapter(req.params.id,uid(req));
       if(typeof adapter.cancelSpotOrder!=='function') return reply.code(501).send({error:{message:"Cancelación Spot no implementada para este exchange."}});
       const result=await adapter.cancelSpotOrder(symbol,String(req.params.orderId));
