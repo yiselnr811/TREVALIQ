@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
     private void home(String target) {
         screen=target; base(target);
         LinearLayout nav=new LinearLayout(this); nav.setBackgroundColor(panel); nav.setGravity(Gravity.CENTER);
-        navItem(nav,"Inicio"); navItem(nav,"CEX"); navItem(nav,"DEX"); navItem(nav,"Trading seguro"); navItem(nav,"SMS"); navItem(nav,"Salir");
+        navItem(nav,"Inicio"); navItem(nav,"CEX"); navItem(nav,"DEX"); navItem(nav,"Trading"); navItem(nav,"SMS"); navItem(nav,"Salir");
         root.addView(nav,new LinearLayout.LayoutParams(-1,dp(56)));
         if("Inicio".equals(target)) dashboard();
         else if("CEX".equals(target)) cexPage();
@@ -754,7 +754,7 @@ public class MainActivity extends Activity {
     private EditText field(String hint) {EditText e=new EditText(this);e.setSingleLine(true);e.setHint(hint);e.setHintTextColor(muted);e.setTextColor(white);e.setPadding(dp(12),dp(7),dp(12),dp(7));return e;}
     private Spinner spinner(String[] values) {Spinner s=new Spinner(this);ArrayAdapter<String>a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,values);s.setAdapter(a);return s;}
     private void button(String label,Runnable action) {Button b=new Button(this);b.setText(label);b.setTextColor(bg);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));b.setOnClickListener(v->action.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(9);content.addView(b,p);}
-    private void navItem(LinearLayout nav,String label) {TextView t=text(label,12,white,true);t.setGravity(Gravity.CENTER);t.setOnClickListener(v->{if("Salir".equals(label)){token="";getSharedPreferences(PREFS,MODE_PRIVATE).edit().clear().apply();authPage();}else home(label);});nav.addView(t,new LinearLayout.LayoutParams(0,-1,1));}
+    private void navItem(LinearLayout nav,String label) {TextView t=text(label,12,white,true);t.setGravity(Gravity.CENTER);t.setOnClickListener(v->{if("Salir".equals(label)){token="";getSharedPreferences(PREFS,MODE_PRIVATE).edit().clear().apply();authPage();}else home("Trading".equals(label)?"Trading seguro":label);});nav.addView(t,new LinearLayout.LayoutParams(0,-1,1));}
     private TextView text(String value,int size,int color,boolean bold) {TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
