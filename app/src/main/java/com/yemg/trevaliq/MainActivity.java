@@ -453,6 +453,7 @@ public class MainActivity extends Activity {
                     .setNegativeButton("No cancelar",null).setPositiveButton("CANCELAR ORDEN",(dd,ww)->io.execute(()->{
                         try{String key=LocalSecretVault.get(MainActivity.this,"dex_signing_key_"+providerIndex);if(key==null)throw new IllegalStateException("No hay clave guardada.");
                             JSONObject result=HyperliquidOrderService.cancelOrder(testnet,key,ai,oid,System.currentTimeMillis(),true);
+                            notifyDexOperation("hyperliquid","perps",testnet?"testnet":"mainnet","Cancelar orden",String.valueOf(ai),"Cancelación solicitada",String.valueOf(oid));
                             runOnUiThread(()->renderJson("Cancelación Hyperliquid",result));
                         }catch(Exception ex){showError(ex);}
                     })).show();
@@ -486,6 +487,7 @@ public class MainActivity extends Activity {
                             JSONArray cancels=new JSONArray();cancels.put(item);
                             JSONObject params=new JSONObject();params.put("accountID",accountId);params.put("cancels",cancels);
                             JSONObject result=SoDexTradingService.submitOrder(product,testnet,apiKeyName,key,"cancelOrder",params);
+                            notifyDexOperation("sodex",product,testnet?"testnet":"mainnet","Cancelar orden",String.valueOf(symbolIdValue),"Cancelación solicitada",order>0?String.valueOf(order):orig);
                             runOnUiThread(()->renderJson("Cancelación SoDEX",result));
                         }catch(Exception ex){showError(ex);}
                     })).show();
